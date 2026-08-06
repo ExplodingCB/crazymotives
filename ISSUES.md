@@ -1,0 +1,82 @@
+# Crazymotives — Issue Tracker
+
+Status vocabulary:
+- **FIXED+VERIFIED** — fixed, and proven by a build + dedicated-server run (or a measured number).
+- **FIXED (server-verified)** — fixed and loads/registers cleanly, but the *gameplay effect* is not measurable
+  headless (26.2 servers don't tick chunks without a player).
+- **FIXED (unverified in game)** — code/asset fix that needs a client to confirm visually.
+- **OPEN** — known broken or never tested.
+
+---
+
+## Bugs you reported
+
+### 1. Minecart goes up a slope then reverses / flies off — **FIXED+VERIFIED**
+Default 26.2 worlds run the *classic* movement (`level.dat` has `minecart_improvements` disabled). That code only
+corrects cart height on a slope when the cart crosses exactly one block per tick; at 2+ blocks/tick it skips the
+correction and derails.
+Fix: `AbstractMinecartMixin` forces `NewMinecartBehavior` on our carts in every world, plus a guard for the
+`max_minecart_speed` game rule (absent in default worlds — `GameRules.get` *throws*).
+Verified: golden cart measured at **8.3 blocks/tick** on a 693-block powered high-speed rail, still railed.
+
+### 2. Crash on launch: `NoClassDefFoundError: com/crazymotives/block/ModBlocks` — **FIXED+VERIFIED**
+Four agents building the same Gradle project concurrently deleted each other's compiled output; incremental
+compilation then saw "sources unchanged" and shipped a jar missing two classes while reporting BUILD SUCCESSFUL.
+Fix: full rebuild, plus a **source↔jar class-parity check** (36 sources ⇔ 36 classes) now run before shipping.
+
+### 3. Diamond / netherite / wooden carts have the slope bug — **FIXED (server-verified)**
+The mixin whitelisted only `GoldenMinecart`, so every other tier fell back to classic movement.
+Fix: gate on the shared `TieredMinecart` interface. All four tiers summon cleanly; needs a client ride to confirm.
+
+### 4. Tier carts look bad; should match the golden cart's style — **FIXED (unverified in game)**
+They had been tinted without the brightness/saturation pipeline that produced the golden texture.
+Fix: regenerated all tier entity+item textures from the **vanilla** minecart texture through the same recolor
+(hue shift + brightness lift + saturation floor + tint, dark outlines preserved).
+
+### 5. Diamond/netherite must be hard to craft — **FIXED (server-verified)**
+Diamond = 4 diamonds + **Heavy Core**; Netherite = 4 netherite ingots + **Nether Star** in the middle.
+Recipe-unlock advancements updated to match. Recipes load (1596 total).
+
+### 6. Golden cart is better than diamond/netherite — **FIXED (server-verified)**
+Two causes: (a) one global 8.0 blocks/tick clamp flattened every tier on a high-speed rail (5×/8×/12× all → 8.0);
+(b) rolling drag balances a rail's boost at ~2.2 b/t, so higher caps were unreachable anyway.
+Fix: **per-tier ceilings** (wooden 1.5, golden 8, diamond 11, netherite 14; global safety ceiling 16) and the
+high-speed rail's boost now **scales to the cart's own ceiling** so each tier can actually reach it.
+Also added a **config migration** (v1→v2) so an existing `config/crazymotives.json` doesn't pin the old 8.0 ceiling.
+
+### 7. No way to see whether a high-speed rail is powered — **FIXED (unverified in game)**
+`powered=true` mapped to the same model as unpowered.
+Fix: split models — an inset redstone strip down the centre of the bed, dull when unpowered and bright +
+`emissive` when powered; blockstate now selects `_on` models for all 6 powered shapes.
+
+### 8. Junction rails don't curve — **FIXED (unverified in game)**
+`junction_rail_corner.json` existed but contained **zero elements**, so curved shapes rendered as nothing.
+Fix: corner/straight/raised models now inherit vanilla's `rail_curved` / `rail_flat` / `rail_raised_*` parents,
+with junction textures derived from vanilla's curved rail art (steel-blue rails, amber sleepers) so a curve reads
+as a curve. Blockstate wiring was already correct.
+
+---
+
+## Known-untested (agents died before testing their own work)
+
+| Feature | Risk | Note |
+|---|---|---|
+| Station block (stop / launch / comparator) | High | Never executed; block registers only |
+| Junction routing + destination tags | High | Logic never exercised |
+| Signal tower chunk loading | **Highest** | Never tested; a chunk-ticket **leak** would degrade a server |
+| Ballast 2×/5× | Medium | Speed path is shared and sane, but never measured |
+| Brake / booster rails | Medium | Never measured |
+| Unpowered high-speed rail braking, from-rest push | Medium | Reasoned, not measured |
+| All client visuals (models, textures, item icons, Mod Menu entry) | Medium | No client has ever been run |
+
+## Engineering notes worth keeping
+- A green Gradle build proves **nothing** about mixins — they only validate at class-load. Always runServer.
+- Two mixin traps already hit: a `@Redirect` on a constructor `NEW` must return the exact constructed type
+  (use `@Shadow @Final @Mutable` + `@Inject` at TAIL), and `@Shadow` cannot see a field declared on a superclass
+  (use an `@Accessor` mixin on the class that declares it).
+- Vanilla identifies powered rails with a hard `state.is(Blocks.POWERED_RAIL)` identity check in several places, so
+  a custom rail class never boosts or brakes until those calls are redirected.
+- `/fill` places rails with the default `north_south` shape; a track along X needs `[shape=east_west]` or carts
+  silently won't move.
+- Never run `gradlew clean` here: `build/`, `run/`, `.gradle/` are symlinks to the Linux filesystem because the
+  project lives on a Windows mount that cannot chmod.

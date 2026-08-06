@@ -1,15 +1,16 @@
 {
   "type": "minecraft:crafting_shaped",
+  "category": "misc",
   "key": {
     "N": "minecraft:netherite_ingot",
-    "C": "crazymotives:diamond_minecart"
+    "S": "minecraft:nether_star"
   },
   "pattern": [
     "N N",
-    "NCN",
-    "   "
+    "NSN"
   ],
   "result": {
-    "id": "crazymotives:netherite_minecart"
+    "id": "crazymotives:netherite_minecart",
+    "count": 1
   }
 }

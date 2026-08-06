@@ -1,14 +1,16 @@
 {
   "type": "minecraft:crafting_shaped",
+  "category": "misc",
   "key": {
-    "D": "minecraft:diamond"
+    "D": "minecraft:diamond",
+    "H": "minecraft:heavy_core"
   },
   "pattern": [
     "D D",
-    "DDD",
-    "   "
+    "DHD"
   ],
   "result": {
-    "id": "crazymotives:diamond_minecart"
+    "id": "crazymotives:diamond_minecart",
+    "count": 1
   }
 }

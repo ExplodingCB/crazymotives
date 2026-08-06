@@ -3,7 +3,8 @@
   "textures": {
     "particle": "crazymotives:block/high_speed_rail_bed",
     "bed": "crazymotives:block/high_speed_rail_bed",
-    "rail": "crazymotives:block/high_speed_rail_top"
+    "rail": "crazymotives:block/high_speed_rail_top",
+    "strip": "crazymotives:block/high_speed_rail_strip"
   },
   "elements": [
     {
@@ -371,6 +372,47 @@
         ],
         "axis": "x",
         "angle": 45
+      }
+    },
+    {
+      "from": [
+        6,
+        2,
+        0
+      ],
+      "to": [
+        10,
+        2.6,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#strip"
+        },
+        "north": {
+          "uv": [
+            6,
+            0,
+            10,
+            2
+          ],
+          "texture": "#strip"
+        },
+        "south": {
+          "uv": [
+            6,
+            0,
+            10,
+            2
+          ],
+          "texture": "#strip"
+        }
       }
     }
   ]

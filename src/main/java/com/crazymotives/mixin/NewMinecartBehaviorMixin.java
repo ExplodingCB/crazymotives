@@ -1,6 +1,7 @@
 package com.crazymotives.mixin;
 
 import com.crazymotives.block.HighSpeedRailBlock;
+import com.crazymotives.speed.TieredMinecart;
 import com.crazymotives.block.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.PoweredRailBlock;
@@ -9,6 +10,7 @@ import net.minecraft.world.entity.vehicle.minecart.NewMinecartBehavior;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRule;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -72,7 +74,19 @@ public abstract class NewMinecartBehaviorMixin {
 		Vec3 boosted = cir.getReturnValue();
 		double length = boosted.length();
 		if (length > 0.01) {
-			cir.setReturnValue(boosted.normalize().scale(length + HighSpeedRailBlock.EXTRA_BOOST));
+			// Rolling drag removes (1 - slowdownFactor) * v per tick, i.e. ~0.025*v for an
+			// empty cart. A fixed +0.24 therefore stalls every cart at ~9.6 blocks/tick, so
+			// a netherite cart could never reach its 14 ceiling. Scale the boost to the
+			// cart's own ceiling so each tier can actually get to its top speed.
+			double cap = HighSpeedRailBlock.EXTRA_BOOST / 0.025;
+			if (((MinecartBehaviorAccessor) this).crazymotives$minecart() instanceof TieredMinecart tiered) {
+				double tierCap = tiered.maxBlocksPerTick();
+				if (Double.isFinite(tierCap) && tierCap > 0.0) {
+					cap = tierCap;
+				}
+			}
+			double boost = Math.max(HighSpeedRailBlock.EXTRA_BOOST, cap * 0.035);
+			cir.setReturnValue(boosted.normalize().scale(length + boost));
 		}
 	}
 }

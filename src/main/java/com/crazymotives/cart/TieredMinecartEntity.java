@@ -47,4 +47,9 @@ public class TieredMinecartEntity extends Minecart implements TieredMinecart {
 	public double speedMultiplier() {
 		return cartTier().speedMultiplier;
 	}
+
+	@Override
+	public double maxBlocksPerTick() {
+		return cartTier().maxBlocksPerTick;
+	}
 }

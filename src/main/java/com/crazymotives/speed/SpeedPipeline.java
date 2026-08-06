@@ -35,7 +35,7 @@ public final class SpeedPipeline {
 		}
 
 		double speed = vanillaBase * cartTierMultiplier(cart) * TrackScanner.trackMultiplier(cart, cart.level());
-		return clamp(speed, vanillaBase);
+		return clamp(speed, vanillaBase, cart);
 	}
 
 	/** @return the cart's own tier multiplier, {@code 1.0} for a vanilla cart. */
@@ -54,7 +54,23 @@ public final class SpeedPipeline {
 	 * vanilla itself would allow (a low clamp must not slow carts down).
 	 */
 	public static double clamp(double speed, double vanillaBase) {
-		double cap = Math.max(CrazymotivesConfig.get().maxBlocksPerTick, vanillaBase);
-		return Math.min(speed, cap);
+		return clamp(speed, vanillaBase, null);
+	}
+
+	/**
+	 * Clamps to the cart's own tier ceiling when it declares one, otherwise to
+	 * the global config value; the global value always acts as a hard safety
+	 * ceiling on top. Never clamps below what vanilla itself would allow.
+	 */
+	public static double clamp(double speed, double vanillaBase, AbstractMinecart cart) {
+		double global = CrazymotivesConfig.get().maxBlocksPerTick;
+		double cap = global;
+		if (cart instanceof TieredMinecart tiered) {
+			double tierCap = tiered.maxBlocksPerTick();
+			if (Double.isFinite(tierCap) && tierCap > 0.0) {
+				cap = Math.min(tierCap, global);
+			}
+		}
+		return Math.min(speed, Math.max(cap, vanillaBase));
 	}
 }

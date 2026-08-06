@@ -1,5 +1,5 @@
 {
-  "parent": "minecraft:block/template_rail_raised_sw",
+  "parent": "minecraft:block/rail_raised_sw",
   "textures": {
     "rail": "crazymotives:block/junction_rail"
   }

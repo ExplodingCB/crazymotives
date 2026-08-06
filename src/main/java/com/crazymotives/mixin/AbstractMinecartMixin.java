@@ -1,6 +1,6 @@
 package com.crazymotives.mixin;
 
-import com.crazymotives.GoldenMinecart;
+import com.crazymotives.speed.TieredMinecart;
 import com.crazymotives.block.HighSpeedRailBlock;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Forces Crazymotives carts onto the new ("minecart improvements") movement
+ * Forces EVERY Crazymotives cart (any TieredMinecart: golden, wooden, diamond, netherite, ...) onto the new ("minecart improvements") movement
  * system even in worlds where that feature flag is off - which is the default
  * in 26.2.
  *
@@ -41,7 +41,7 @@ public abstract class AbstractMinecartMixin {
 			method = "<init>(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/level/Level;)V",
 			at = @At("TAIL"))
 	private void crazymotives$forceNewBehavior(EntityType<?> type, Level level, CallbackInfo ci) {
-		if ((Object) this instanceof GoldenMinecart && !(this.behavior instanceof NewMinecartBehavior)) {
+		if ((Object) this instanceof TieredMinecart && !(this.behavior instanceof NewMinecartBehavior)) {
 			this.behavior = new NewMinecartBehavior((AbstractMinecart) (Object) this);
 		}
 	}

@@ -37,7 +37,16 @@ public final class CrazymotivesConfig {
 	public double ballastTwoLayersMultiplier = 5.0;
 
 	/** Hard clamp on the final speed, in blocks per tick. */
-	public double maxBlocksPerTick = 8.0;
+	public double maxBlocksPerTick = 16.0;
+	/**
+	 * Bumped whenever a default changes in a way that must be pushed to configs
+	 * that already exist on disk. v2: the global ceiling went 8 -> 16 so the
+	 * per-tier caps (golden 8, diamond 11, netherite 14) are not all flattened
+	 * to the same number on a high-speed rail.
+	 */
+	public int configVersion = CURRENT_VERSION;
+
+	public static final int CURRENT_VERSION = 2;
 
 	/** Force modded carts onto {@code NewMinecartBehavior} in every world. */
 	public boolean forceNewMovement = true;
@@ -103,6 +112,14 @@ public final class CrazymotivesConfig {
 		ballastTwoLayersMultiplier = readDouble(json, "ballastTwoLayersMultiplier", ballastTwoLayersMultiplier);
 		maxBlocksPerTick = readDouble(json, "maxBlocksPerTick", maxBlocksPerTick);
 		forceNewMovement = readBoolean(json, "forceNewMovement", forceNewMovement);
+		configVersion = (int) readDouble(json, "configVersion", 1);
+
+		// migration: a v1 file pins the old 8.0 ceiling, which would clamp every
+		// tier to the same top speed on a high-speed rail.
+		if (configVersion < 2 && maxBlocksPerTick <= 8.0) {
+			maxBlocksPerTick = 16.0;
+		}
+		configVersion = CURRENT_VERSION;
 	}
 
 	private JsonObject writeTo() {
@@ -112,6 +129,7 @@ public final class CrazymotivesConfig {
 		json.addProperty("ballastOneLayerMultiplier", ballastOneLayerMultiplier);
 		json.addProperty("ballastTwoLayersMultiplier", ballastTwoLayersMultiplier);
 		json.addProperty("maxBlocksPerTick", maxBlocksPerTick);
+		json.addProperty("configVersion", configVersion);
 		json.addProperty("forceNewMovement", forceNewMovement);
 		return json;
 	}
@@ -138,7 +156,7 @@ public final class CrazymotivesConfig {
 		ballastOneLayerMultiplier = sane(ballastOneLayerMultiplier, 2.0);
 		ballastTwoLayersMultiplier = sane(ballastTwoLayersMultiplier, 5.0);
 		// 50 blocks/tick is the ceiling of the vanilla max_minecart_speed game rule.
-		maxBlocksPerTick = Math.min(50.0, sane(maxBlocksPerTick, 8.0));
+		maxBlocksPerTick = Math.min(50.0, sane(maxBlocksPerTick, 16.0));
 	}
 
 	private static double sane(double value, double fallback) {
