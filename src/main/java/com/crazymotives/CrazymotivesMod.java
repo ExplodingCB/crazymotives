@@ -1,10 +1,11 @@
 package com.crazymotives;
 
 import com.crazymotives.block.ModBlocks;
+import com.crazymotives.station.ModStation;
+import com.crazymotives.junction.ModJunction;
 import com.crazymotives.cart.ModCartItems;
 import com.crazymotives.cart.ModCarts;
 import com.crazymotives.config.CrazymotivesConfig;
-import com.crazymotives.utility.ModUtility;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.core.dispenser.MinecartDispenseItemBehavior;
 import net.minecraft.core.registries.Registries;
@@ -32,9 +33,8 @@ public final class CrazymotivesMod implements ModInitializer {
 		ModItems.register();
 		ModCarts.register();
 		ModCartItems.register();
-		ModUtility.register();
-		com.crazymotives.station.ModStation.register();
-		com.crazymotives.junction.ModJunction.register();
+		ModStation.register();
+		ModJunction.register();
 
 		// Dispensers can place the golden minecart just like vanilla minecarts.
 		DispenserBlock.registerBehavior(ModItems.GOLDEN_MINECART,
@@ -61,12 +61,9 @@ public final class CrazymotivesMod implements ModInitializer {
 					output.insertAfter(ModCartItems.WOODEN_MINECART, ModCartItems.DIAMOND_MINECART);
 					output.insertAfter(ModCartItems.DIAMOND_MINECART, ModCartItems.NETHERITE_MINECART);
 					output.insertAfter(Items.ACTIVATOR_RAIL, ModItems.HIGH_SPEED_RAIL);
-					output.insertAfter(ModUtility.SIGNAL_TOWER_ITEM,
-							com.crazymotives.junction.ModJunction.JUNCTION_RAIL_ITEM);
-					output.insertAfter(com.crazymotives.junction.ModJunction.JUNCTION_RAIL_ITEM,
-							com.crazymotives.station.ModStation.STATION_ITEM);
-					output.insertAfter(com.crazymotives.station.ModStation.STATION_ITEM,
-							com.crazymotives.junction.ModJunction.DESTINATION_TAG);
+					output.insertAfter(ModItems.HIGH_SPEED_RAIL, ModJunction.JUNCTION_RAIL_ITEM);
+					output.insertAfter(ModJunction.JUNCTION_RAIL_ITEM, ModJunction.DESTINATION_TAG);
+					output.insertAfter(ModJunction.DESTINATION_TAG, ModStation.STATION_ITEM);
 				});
 
 		LOGGER.info("Crazymotives initialized - tiered minecarts (wooden 0.75x, diamond 8x, netherite 12x)!");
