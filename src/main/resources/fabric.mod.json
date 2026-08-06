@@ -1,0 +1,30 @@
+{
+	"schemaVersion": 1,
+	"id": "goldenminecart",
+	"version": "${version}",
+	"name": "Golden Minecart",
+	"description": "Adds a golden minecart that travels 5x faster than a normal minecart. Crafted from gold ingots and a diamond.",
+	"authors": [
+		"Chase"
+	],
+	"contact": {
+		"sources": "https://github.com/"
+	},
+	"license": "MIT",
+	"icon": "assets/goldenminecart/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.goldenminecart.GoldenMinecartMod"
+		],
+		"client": [
+			"com.goldenminecart.client.GoldenMinecartModClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.19.3",
+		"minecraft": "~26.2",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
