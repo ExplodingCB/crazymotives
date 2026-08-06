@@ -95,3 +95,62 @@ Restored and re-verified: all five mixins apply, `clamp=16.0` confirms the confi
   silently won't move.
 - Never run `gradlew clean` here: `build/`, `run/`, `.gradle/` are symlinks to the Linux filesystem because the
   project lives on a Windows mount that cannot chmod.
+
+
+---
+
+## Physics audit findings (sim-auditor, Opus 5) — these change the design
+
+The simulator was audited against the decompiled 26.2 source. 12 real defects found (4 conclusion-changing),
+`tools/minecart_sim_classic.py` + a 38-assertion suite added. Full detail: `tools/SIM_AUDIT.md`.
+
+### A. Boost is applied at most ONCE PER TICK — the propulsion ceiling
+`TrackIteration.hasBoosted` (and `hasHalted`, `hasGainedSlopeSpeed`) are per-tick flags, so a cart gets **one**
++0.06 boost per tick no matter how many powered rails it crosses. Terminal speed = `boost / (1 - slowdown)`:
+
+| cart | slowdown | terminal on vanilla powered rail |
+|---|---|---|
+| empty minecart | 0.975 | **2.40 b/t** (measured exactly) |
+| ridden minecart | 0.997 | 8.0 b/t after ~8 s, ~20 b/t asymptote |
+| full chest cart | 0.980 | 3.00 b/t |
+| empty chest cart | 0.995 | 12.0 b/t |
+
+**Powered-rail density is irrelevant** — 1, 2 or 3-block spacing all converge to 2.4000.
+
+Consequences for us:
+- **OPEN — tier speeds are still flat on normal track.** Caps of 8/11/14 are unreachable on vanilla powered rail;
+  every empty tier converges to 2.4 b/t. Our high-speed rail escapes this *only* because it adds `EXTRA_BOOST`
+  (and my per-tier boost scaling makes each tier reach its own ceiling **on that rail**).
+  Planned fix: give tiers lower rolling drag (better bearings) by overriding `getSlowdownFactor` per tier —
+  terminal speed then scales with tier everywhere, not just on high-speed rail.
+- **OPEN — brakes get worse exactly when they matter.** An unpowered powered-rail halves speed once per tick, so
+  braking distance grows quadratically with speed. Our brake rail needs its own per-tick treatment.
+- Long ramps are nearly free at speed (a 20-block ramp at 8 b/t gets ~3 slide applications, not 20).
+
+### B. **OPEN — we hook the wrong `getMaxSpeed` for the client**
+`calculateTrackSpeed` uses the **entity** method (the real clamp) but `moveAlongTrack`'s lerp-step weight uses the
+**behavior** method. We only hook the entity, so every client interpolation step is weighted at 0.4 → visual
+stutter at speed. Fix: hook `NewMinecartBehavior.getMaxSpeed`, which covers both.
+
+### C. Corrected safe-speed numbers
+- **Classic movement**: safe **≤ 1.00 b/t exactly**; above that derailment is *phase-dependent*, not certain —
+  0.2 % at 1.05, 1.7 % at 1.2, 6 % at 1.5, **12 % at 2.0** per slope crossing. Hard-capped at 2.0 b/t on rails
+  (`Math.min(2.0, ...)`, unhookable) and it **ignores the game rule entirely**.
+  → Amends issue #1: "the 5× cart derails on slopes" was really "derails on ~1 slope crossing in 8". Still fatal
+  for a network, and the fix (forcing the new movement) stands.
+- **New movement**: clean from 0.4 to **50 b/t** across ascents, descents, staircases and 90° curves, at every
+  sub-block phase, zero NaN (2500 randomised profiles). The 16 b/t clamp is a chunk-loading/gameplay choice,
+  **not** a physics limit.
+
+### D. Other facts the design must respect
+- **Curves have no speed limit** — a 16 b/t cart takes a 90° corner instantly with zero speed loss. If we want
+  curve limits we must add them.
+- **Collision at slope tops is a non-issue**: `MinecartCollisionContext` empties the support block below the rail
+  and the next block up the slope; every `move()` is clamped to ≤1 block.
+- **NaN is latent, not observed** (0 hits in 4000 fuzz cases) — the +1e-5 nudge prevents it. But mod code that sets
+  positions directly (**the train coupler**) can land a cart exactly on `outPosition`. Validate `isFinite()` after
+  any `setPos`; a NaN cart never recovers.
+- **Vanilla subclasses already override our "one multiplier" model**: `MinecartFurnace.getMaxSpeed = super * 0.5`,
+  and `AbstractMinecartContainer` replaces the slowdown factor with `0.98 + 0.001 * (15 - fill)`.
+- **CPU, not physics, is the real limit**: `moveAlongTrack` iterations ≈ blocks/tick, each with a block lookup and
+  an AABB test. A 10-cart train at 8 b/t ≈ 90 step calls/tick; at 50 b/t ≈ 500.
