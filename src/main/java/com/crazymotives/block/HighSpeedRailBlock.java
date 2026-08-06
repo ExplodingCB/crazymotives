@@ -49,7 +49,9 @@ public class HighSpeedRailBlock extends PoweredRailBlock {
 		// The parameter is Object because the mixins redirect the erased
 		// TypedInstance#is(T) call, whose descriptor takes Object.
 		return state.is((Block) block)
-				|| (block == Blocks.POWERED_RAIL && state.is(ModBlocks.HIGH_SPEED_RAIL));
+				|| (block == Blocks.POWERED_RAIL
+						&& (state.is(ModBlocks.HIGH_SPEED_RAIL)
+								|| state.is(com.crazymotives.rails.ModRails.COPPER_POWERED_RAIL)));
 	}
 
 	/**

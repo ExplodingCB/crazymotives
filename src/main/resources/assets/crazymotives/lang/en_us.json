@@ -14,5 +14,9 @@
   "block.crazymotives.junction_rail": "Junction Rail",
   "item.crazymotives.junction_rail": "Junction Rail",
   "item.crazymotives.destination_tag": "Destination Tag",
-  "item.crazymotives.guide_book": "Crazymotives Rail Manual"
+  "item.crazymotives.guide_book": "Crazymotives Rail Manual",
+  "block.crazymotives.wooden_rail": "Wooden Rail",
+  "item.crazymotives.wooden_rail": "Wooden Rail",
+  "block.crazymotives.copper_powered_rail": "Copper Powered Rail",
+  "item.crazymotives.copper_powered_rail": "Copper Powered Rail"
 }

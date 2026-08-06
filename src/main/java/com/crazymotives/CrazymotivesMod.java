@@ -1,6 +1,7 @@
 package com.crazymotives;
 
 import com.crazymotives.block.ModBlocks;
+import com.crazymotives.rails.ModRails;
 import com.crazymotives.station.ModStation;
 import com.crazymotives.junction.ModJunction;
 import com.crazymotives.guide.ModGuide;
@@ -30,6 +31,7 @@ public final class CrazymotivesMod implements ModInitializer {
 		// Force registration of the block, the entity type and the items.
 		// The block has to come first, the BlockItem refers to it.
 		ModBlocks.register();
+		ModRails.register();
 		ModEntities.register();
 		ModItems.register();
 		ModCarts.register();
@@ -62,6 +64,8 @@ public final class CrazymotivesMod implements ModInitializer {
 					output.insertAfter(ModItems.GOLDEN_MINECART, ModCartItems.WOODEN_MINECART);
 					output.insertAfter(ModCartItems.WOODEN_MINECART, ModCartItems.DIAMOND_MINECART);
 					output.insertAfter(ModCartItems.DIAMOND_MINECART, ModCartItems.NETHERITE_MINECART);
+					output.insertAfter(Items.RAIL, ModRails.WOODEN_RAIL_ITEM);
+					output.insertAfter(Items.POWERED_RAIL, ModRails.COPPER_POWERED_RAIL_ITEM);
 					output.insertAfter(Items.ACTIVATOR_RAIL, ModItems.HIGH_SPEED_RAIL);
 					output.insertAfter(ModItems.HIGH_SPEED_RAIL, ModJunction.JUNCTION_RAIL_ITEM);
 					output.insertAfter(ModJunction.JUNCTION_RAIL_ITEM, ModJunction.DESTINATION_TAG);

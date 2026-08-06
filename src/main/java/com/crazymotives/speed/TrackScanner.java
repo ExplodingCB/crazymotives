@@ -89,7 +89,9 @@ public final class TrackScanner {
 		BlockState state = level.getBlockState(railPos);
 		if (state.getBlock() instanceof SpeedRail rail) {
 			double multiplier = rail.railSpeedMultiplier(level, railPos, state);
-			return (Double.isFinite(multiplier) && multiplier > 1.0) ? multiplier : 1.0;
+			// values BELOW 1.0 are penalties (wooden rail, copper powered rail) and are
+			// returned as-is; railPenalty() applies them so max() cannot discard them.
+			return Double.isFinite(multiplier) && multiplier > 0.0 ? multiplier : 1.0;
 		}
 		if (state.is(ModBlocks.HIGH_SPEED_RAIL)) {
 			return CrazymotivesConfig.get().highSpeedRailMultiplier;
@@ -106,7 +108,13 @@ public final class TrackScanner {
 			return 1.0;
 		}
 		BlockPos pos = railPos(cart);
-		return Math.max(railTypeMultiplier(level, pos), ballastMultiplier(cart, level, pos));
+		double rail = railTypeMultiplier(level, pos);
+		if (rail < 1.0) {
+			// A slow rail (wooden, copper) is a hard ceiling on the whole track: gravel
+			// underneath must not turn a plank rail into an express line.
+			return rail;
+		}
+		return Math.max(rail, ballastMultiplier(cart, level, pos));
 	}
 
 	/**

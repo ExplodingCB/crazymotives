@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/rail_raised_ne",
+  "textures": {
+    "rail": "crazymotives:block/copper_powered_rail_on"
+  }
+}

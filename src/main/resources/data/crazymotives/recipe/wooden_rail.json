@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "P": "#minecraft:planks",
+    "S": "minecraft:stick"
+  },
+  "pattern": [
+    "P P",
+    "PSP",
+    "P P"
+  ],
+  "result": {
+    "id": "crazymotives:wooden_rail",
+    "count": 16
+  }
+}

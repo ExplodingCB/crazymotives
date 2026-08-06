@@ -2,6 +2,8 @@
   "replace": false,
   "values": [
     "crazymotives:high_speed_rail",
-    "crazymotives:junction_rail"
+    "crazymotives:junction_rail",
+    "crazymotives:wooden_rail",
+    "crazymotives:copper_powered_rail"
   ]
 }
