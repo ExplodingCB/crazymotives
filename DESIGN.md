@@ -25,8 +25,10 @@ it sane.
 ```java
 SpeedPipeline.maxSpeedFor(AbstractMinecart cart, ServerLevel level, double vanillaBase)
     = min( vanillaBase * cartTierMultiplier(cart) * TrackScanner.trackMultiplier(cart, level),
-           max(CONFIG.maxBlocksPerTick, vanillaBase) )
+           max( min(cart tier ceiling, CONFIG.maxBlocksPerTick), vanillaBase ) )
 ```
+(the trailing `max(..., vanillaBase)` guarantees a badly configured clamp can never make a cart
+*slower* than vanilla)
 
 Nothing else in the mod is allowed to multiply a speed. Two callers reach it:
 
@@ -59,8 +61,13 @@ loading, so users always get a full template.
 | `highSpeedRailMultiplier` | 20.0 | high-speed rail track bonus |
 | `ballastOneLayerMultiplier` | 2.0 | 1 layer of ballast under the rail |
 | `ballastTwoLayersMultiplier` | 5.0 | 2 layers of ballast |
-| `maxBlocksPerTick` | 8.0 | global clamp on the final speed |
+| `maxBlocksPerTick` | 16.0 | global clamp on the final speed |
+| `configVersion` | 2 | migration marker (bumps stale 8.0 clamps to 16.0) |
 | `forceNewMovement` | true | force `NewMinecartBehavior` (see below) |
+
+Individual cart tiers may declare a *lower* ceiling via `TieredMinecart.maxBlocksPerTick()`
+(`0.0` = "no tier ceiling, use the global one"). `SpeedPipeline.clamp` takes
+`min(tierCap, globalCap)`, so the config value is always a hard safety ceiling on top.
 
 ### Hard engineering limits (measured / derived from 26.2 source)
 | Limit | Value | Consequence |
@@ -100,19 +107,25 @@ moment the cart moves to a different position.
 (`highSpeedRailMultiplier`). At the default clamp the 20x is never fully realised: 0.4 * 20 = 8.0 b/t
 is exactly `maxBlocksPerTick`, so a *vanilla* cart on a high-speed rail already tops the mod out.
 
-### Verified speed envelope (tools/minecart_sim.py, EW -> ASCENDING_EAST -> EW track)
-| Speed | b/t | Slope result |
-|---|---|---|
-| vanilla 1x | 0.4 | clean |
-| ballast 1 layer 2x | 0.8 | clean |
-| golden 5x / ballast 2 layers 5x | 2.0 | clean |
-| golden + ballast 10x (clamped) | 4.0 | clean |
-| high-speed rail 20x (clamped) | 8.0 | clean, 9 track iterations/tick |
-| (uncapped) | 20.0 | still clean, 20 iterations/tick |
-| (uncapped) | 40.0 | **derails** |
+### Verified speed envelope (`tools/minecart_sim.py`)
+Two tracks: (a) flat `EW` -> `ASCENDING_EAST` -> flat `EW`, (b) 60 rolling hills
+(`AE` up, 3 flat, `AW` down, 3 flat, repeated).
 
-No NaN/Infinity path was ever hit. The 8.0 b/t clamp therefore sits a factor of 5 inside the point
-where `NewMinecartBehavior` itself breaks down; the real constraint is chunk loading, not physics.
+| Cart / track | b/t | Single slope | 60 rolling hills |
+|---|---|---|---|
+| vanilla | 0.4 | clean (2 iter/tick) | clean |
+| vanilla + 1 layer ballast (2x) | 0.8 | clean | clean |
+| golden (5x) / 2 layers ballast (5x) | 2.0 | clean (4 iter) | clean |
+| diamond (8x) | 3.2 | clean (5 iter) | clean |
+| netherite (12x) | 4.8 | clean (6 iter) | clean |
+| vanilla on high-speed rail (20x, clamped) | 8.0 | clean (9 iter) | clean |
+| global clamp | 16.0 | clean (16 iter) | clean |
+| beyond the clamp | 20.0 / 32.0 | clean | clean |
+
+`NewMinecartBehavior` never derailed and **never hit the Infinity/NaN division path** at any of these
+speeds; it simply walks one extra track segment per extra block of travel (`maxIter ~= speed`). The
+clamp is therefore a *gameplay and chunk-loading* decision, not a physics limit: at 16 b/t a cart
+crosses a chunk every tick and will outrun chunk loading long before the movement code misbehaves.
 
 ### Later infrastructure
 - **Station block** — stops/holds a train, redstone I/O, auto-dispatch.

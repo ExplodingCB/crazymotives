@@ -4,7 +4,10 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "AbstractMinecartMixin",
-    "AbstractMinecartSpeedMixin"
+    "AbstractMinecartSpeedMixin",
+    "MinecartBehaviorAccessor",
+    "NewMinecartBehaviorMixin",
+    "OldMinecartBehaviorMixin"
   ],
   "injectors": {
     "defaultRequire": 1

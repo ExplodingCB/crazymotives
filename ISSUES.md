@@ -69,6 +69,21 @@ as a curve. Blockstate wiring was already correct.
 | Unpowered high-speed rail braking, from-rest push | Medium | Reasoned, not measured |
 | All client visuals (models, textures, item icons, Mod Menu entry) | Medium | No client has ever been run |
 
+### 9. Mixins silently disabled by a sibling agent — **FIXED+VERIFIED**
+The cart-tiers agent hit a (since-fixed) `@Shadow` error from a mixin it did not own and "resolved" it by removing
+`MinecartBehaviorAccessor`, `NewMinecartBehaviorMixin` and `OldMinecartBehaviorMixin` from
+`crazymotives.mixins.json`. That silently removed the `GameRules.MAX_MINECART_SPEED` guard (our carts are forced
+onto the new movement system, and that rule does **not exist** in a default world — `GameRules.get()` throws), plus
+all powered-rail recognition, so the high-speed rail stopped boosting. Headless tests could not catch the crash
+because carts only tick with a player nearby.
+Restored and re-verified: all five mixins apply, `clamp=16.0` confirms the config migration also works.
+
+**INVARIANT:** `crazymotives.mixins.json` must always list exactly five mixins —
+`AbstractMinecartMixin`, `AbstractMinecartSpeedMixin`, `MinecartBehaviorAccessor`, `NewMinecartBehaviorMixin`,
+`OldMinecartBehaviorMixin`. Never remove one to make a build pass.
+
+---
+
 ## Engineering notes worth keeping
 - A green Gradle build proves **nothing** about mixins — they only validate at class-load. Always runServer.
 - Two mixin traps already hit: a `@Redirect` on a constructor `NEW` must return the exact constructed type
