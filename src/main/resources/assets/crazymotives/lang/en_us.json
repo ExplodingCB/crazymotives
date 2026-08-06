@@ -13,5 +13,6 @@
   "item.crazymotives.station": "Minecart Station",
   "block.crazymotives.junction_rail": "Junction Rail",
   "item.crazymotives.junction_rail": "Junction Rail",
-  "item.crazymotives.destination_tag": "Destination Tag"
+  "item.crazymotives.destination_tag": "Destination Tag",
+  "item.crazymotives.guide_book": "Crazymotives Rail Manual"
 }

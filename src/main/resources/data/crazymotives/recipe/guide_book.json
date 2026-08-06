@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:book",
+    [
+      "minecraft:minecart",
+      "minecraft:chest_minecart",
+      "minecraft:furnace_minecart",
+      "minecraft:hopper_minecart",
+      "minecraft:tnt_minecart",
+      "crazymotives:wooden_minecart",
+      "crazymotives:golden_minecart",
+      "crazymotives:diamond_minecart",
+      "crazymotives:netherite_minecart"
+    ]
+  ],
+  "result": {
+    "id": "crazymotives:guide_book",
+    "count": 1
+  }
+}

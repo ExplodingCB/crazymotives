@@ -21,3 +21,6 @@ else:
 print("\n".join("FAIL: "+f for f in fail) if fail else "preflight OK: mixins intact, jar class-parity clean")
 sys.exit(1 if fail else 0)
 PY
+RC=$?
+python3 tools/recipe_conflicts.py || RC=1
+exit $RC

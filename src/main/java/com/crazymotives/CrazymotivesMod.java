@@ -3,6 +3,7 @@ package com.crazymotives;
 import com.crazymotives.block.ModBlocks;
 import com.crazymotives.station.ModStation;
 import com.crazymotives.junction.ModJunction;
+import com.crazymotives.guide.ModGuide;
 import com.crazymotives.cart.ModCartItems;
 import com.crazymotives.cart.ModCarts;
 import com.crazymotives.config.CrazymotivesConfig;
@@ -35,6 +36,7 @@ public final class CrazymotivesMod implements ModInitializer {
 		ModCartItems.register();
 		ModStation.register();
 		ModJunction.register();
+		ModGuide.register();
 
 		// Dispensers can place the golden minecart just like vanilla minecarts.
 		DispenserBlock.registerBehavior(ModItems.GOLDEN_MINECART,
@@ -64,6 +66,7 @@ public final class CrazymotivesMod implements ModInitializer {
 					output.insertAfter(ModItems.HIGH_SPEED_RAIL, ModJunction.JUNCTION_RAIL_ITEM);
 					output.insertAfter(ModJunction.JUNCTION_RAIL_ITEM, ModJunction.DESTINATION_TAG);
 					output.insertAfter(ModJunction.DESTINATION_TAG, ModStation.STATION_ITEM);
+					output.insertAfter(ModStation.STATION_ITEM, ModGuide.GUIDE_BOOK);
 				});
 
 		LOGGER.info("Crazymotives initialized - tiered minecarts (wooden 0.75x, diamond 8x, netherite 12x)!");
