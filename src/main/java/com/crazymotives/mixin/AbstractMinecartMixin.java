@@ -1,5 +1,6 @@
 package com.crazymotives.mixin;
 
+import com.crazymotives.config.CrazymotivesConfig;
 import com.crazymotives.speed.TieredMinecart;
 import com.crazymotives.block.HighSpeedRailBlock;
 import net.minecraft.world.entity.EntityType;
@@ -41,6 +42,12 @@ public abstract class AbstractMinecartMixin {
 			method = "<init>(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/level/Level;)V",
 			at = @At("TAIL"))
 	private void crazymotives$forceNewBehavior(EntityType<?> type, Level level, CallbackInfo ci) {
+		// config.forceNewMovement=false leaves our carts on classic movement.
+		// See ISSUES.md: classic movement derails above ~1 block/tick, so that
+		// setting is an escape hatch for compatibility, not a supported mode.
+		if (!CrazymotivesConfig.get().forceNewMovement) {
+			return;
+		}
 		if ((Object) this instanceof TieredMinecart && !(this.behavior instanceof NewMinecartBehavior)) {
 			this.behavior = new NewMinecartBehavior((AbstractMinecart) (Object) this);
 		}

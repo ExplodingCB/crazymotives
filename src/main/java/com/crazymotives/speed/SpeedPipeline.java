@@ -35,7 +35,7 @@ public final class SpeedPipeline {
 		}
 
 		double speed = vanillaBase * cartTierMultiplier(cart) * TrackScanner.trackMultiplier(cart, cart.level());
-		return clamp(speed, vanillaBase, cart);
+		return clamp(speed, vanillaBase, cart, TrackScanner.trackCeilingFraction(cart, cart.level()));
 	}
 
 	/** @return the cart's own tier multiplier, {@code 1.0} for a vanilla cart. */
@@ -63,6 +63,10 @@ public final class SpeedPipeline {
 	 * ceiling on top. Never clamps below what vanilla itself would allow.
 	 */
 	public static double clamp(double speed, double vanillaBase, AbstractMinecart cart) {
+		return clamp(speed, vanillaBase, cart, 1.0);
+	}
+
+	public static double clamp(double speed, double vanillaBase, AbstractMinecart cart, double ceilingFraction) {
 		double global = CrazymotivesConfig.get().maxBlocksPerTick;
 		double cap = global;
 		if (cart instanceof TieredMinecart tiered) {
@@ -70,6 +74,9 @@ public final class SpeedPipeline {
 			if (Double.isFinite(tierCap) && tierCap > 0.0) {
 				cap = Math.min(tierCap, global);
 			}
+		}
+		if (Double.isFinite(ceilingFraction) && ceilingFraction > 0.0 && ceilingFraction < 1.0) {
+			cap *= ceilingFraction;
 		}
 		return Math.min(speed, Math.max(cap, vanillaBase));
 	}

@@ -37,6 +37,9 @@ public final class CrazymotivesConfig {
 	public double ballastTwoLayersMultiplier = 5.0;
 
 	/** Hard clamp on the final speed, in blocks per tick. */
+	/** Fraction of a cart's ceiling reachable on ballast; high-speed rail always allows 100%. */
+	public double ballastOneLayerCeilingFraction = 0.65;
+	public double ballastTwoLayersCeilingFraction = 0.80;
 	public double maxBlocksPerTick = 8.0;
 	/**
 	 * Bumped whenever a default changes in a way that must be pushed to configs
@@ -110,6 +113,8 @@ public final class CrazymotivesConfig {
 		highSpeedRailMultiplier = readDouble(json, "highSpeedRailMultiplier", highSpeedRailMultiplier);
 		ballastOneLayerMultiplier = readDouble(json, "ballastOneLayerMultiplier", ballastOneLayerMultiplier);
 		ballastTwoLayersMultiplier = readDouble(json, "ballastTwoLayersMultiplier", ballastTwoLayersMultiplier);
+		ballastOneLayerCeilingFraction = readDouble(json, "ballastOneLayerCeilingFraction", ballastOneLayerCeilingFraction);
+		ballastTwoLayersCeilingFraction = readDouble(json, "ballastTwoLayersCeilingFraction", ballastTwoLayersCeilingFraction);
 		maxBlocksPerTick = readDouble(json, "maxBlocksPerTick", maxBlocksPerTick);
 		forceNewMovement = readBoolean(json, "forceNewMovement", forceNewMovement);
 		configVersion = (int) readDouble(json, "configVersion", 1);
@@ -133,6 +138,8 @@ public final class CrazymotivesConfig {
 		json.addProperty("highSpeedRailMultiplier", highSpeedRailMultiplier);
 		json.addProperty("ballastOneLayerMultiplier", ballastOneLayerMultiplier);
 		json.addProperty("ballastTwoLayersMultiplier", ballastTwoLayersMultiplier);
+		json.addProperty("ballastOneLayerCeilingFraction", ballastOneLayerCeilingFraction);
+		json.addProperty("ballastTwoLayersCeilingFraction", ballastTwoLayersCeilingFraction);
 		json.addProperty("maxBlocksPerTick", maxBlocksPerTick);
 		json.addProperty("configVersion", configVersion);
 		json.addProperty("forceNewMovement", forceNewMovement);

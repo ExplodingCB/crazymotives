@@ -4,6 +4,8 @@ import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -25,6 +27,7 @@ import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.block.state.properties.RailShape;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
@@ -60,6 +63,9 @@ public class JunctionRailBlock extends BaseRailBlock implements EntityBlock {
 	public static final MapCodec<JunctionRailBlock> CODEC = simpleCodec(JunctionRailBlock::new);
 	public static final EnumProperty<RailShape> SHAPE = BlockStateProperties.RAIL_SHAPE;
 	public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
+
+	/** How long after routing a cart the switch waits before springing back. */
+	private static final int RESET_DELAY_TICKS = 4;
 
 	public JunctionRailBlock(Properties properties) {
 		super(false, properties);
@@ -123,16 +129,67 @@ public class JunctionRailBlock extends BaseRailBlock implements EntityBlock {
 		if (exit == null && state.getValue(POWERED)) {
 			exit = junction.getRedstoneExit();
 		}
+
+		RailShape target;
 		if (exit == null) {
-			return; // vanilla behaviour
+			junction.setRouting(false);
+			// Nothing to route: this cart must see the junction's resting shape.
+			// Without this a switch that threw the previous cart onto a branch
+			// stays bent and derails all following main-line traffic.
+			target = junction.getIdleShape();
+		} else {
+			if (!junction.isRouting()) {
+				// Whatever the junction looked like when this cart arrived is
+				// exactly what it has to look like again once the cart is gone.
+				junction.setIdleShape(state.getValue(SHAPE));
+				junction.setRouting(true);
+			}
+			target = shapeConnecting(entrySideOf(cart, exit), exit);
 		}
 
-		Direction entry = entrySideOf(cart, exit);
-		RailShape target = shapeConnecting(entry, exit);
 		if (target != null && state.getValue(SHAPE) != target) {
 			// UPDATE_CLIENTS only: a full block update would make the neighbouring
 			// rails immediately curve our switch back to its "natural" shape.
 			level.setBlock(pos, state.setValue(SHAPE, target), Block.UPDATE_CLIENTS);
+		}
+		if (exit != null && level instanceof ServerLevel serverLevel) {
+			// Put the switch back once the cart has cleared it.
+			serverLevel.scheduleTick(pos, this, RESET_DELAY_TICKS);
+		}
+	}
+
+	/**
+	 * Scheduled after a cart has been routed: restores the junction's resting
+	 * shape once the block is clear again, so the branch is only "thrown" while
+	 * a cart is actually being routed.
+	 */
+	@Override
+	protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+		if (!(level.getBlockEntity(pos) instanceof JunctionRailBlockEntity junction)) {
+			return;
+		}
+		RailShape idle = junction.getIdleShape();
+		if (idle == null || state.getValue(SHAPE) == idle) {
+			junction.setRouting(false);
+			return;
+		}
+		AABB box = new AABB(pos).inflate(0.25);
+		if (!level.getEntitiesOfClass(AbstractMinecart.class, box).isEmpty()) {
+			level.scheduleTick(pos, this, RESET_DELAY_TICKS);
+			return;
+		}
+		junction.setRouting(false);
+		level.setBlock(pos, state.setValue(SHAPE, idle), Block.UPDATE_CLIENTS);
+	}
+
+	/** Records the shape a freshly placed junction should return to. */
+	@Override
+	protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+		super.onPlace(state, level, pos, oldState, movedByPiston);
+		if (!level.isClientSide()
+				&& level.getBlockEntity(pos) instanceof JunctionRailBlockEntity junction
+				&& junction.getIdleShape() == null) {
+			junction.setIdleShape(state.getValue(SHAPE));
 		}
 	}
 

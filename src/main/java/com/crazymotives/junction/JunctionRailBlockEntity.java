@@ -7,6 +7,7 @@ import com.mojang.serialization.Codec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.RailShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -24,6 +25,15 @@ public class JunctionRailBlockEntity extends BlockEntity {
 
 	private final Map<String, Direction> routes = new HashMap<>();
 	private @Nullable Direction redstoneExit;
+	/**
+	 * The shape the junction returns to when it is not actively routing a cart.
+	 * Without this a switch that has thrown a cart onto a branch <em>stays</em>
+	 * bent, and the next cart on the main line is derailed onto the branch -
+	 * measured on a live server before this field existed.
+	 */
+	private @Nullable RailShape idleShape;
+	/** True between "a cart was routed" and "the switch sprang back". */
+	private boolean routing;
 
 	public JunctionRailBlockEntity(BlockPos pos, BlockState state) {
 		super(ModJunction.JUNCTION_RAIL_BLOCK_ENTITY, pos, state);
@@ -42,6 +52,27 @@ public class JunctionRailBlockEntity extends BlockEntity {
 		if (this.routes.remove(destination) != null) {
 			this.setChanged();
 		}
+	}
+
+	/** @return the shape to fall back to, or {@code null} if none has been recorded. */
+	public @Nullable RailShape getIdleShape() {
+		return this.idleShape;
+	}
+
+	/** Records the junction's resting shape (its shape when nothing is routing). */
+	public void setIdleShape(RailShape shape) {
+		if (this.idleShape != shape) {
+			this.idleShape = shape;
+			this.setChanged();
+		}
+	}
+
+	public boolean isRouting() {
+		return this.routing;
+	}
+
+	public void setRouting(boolean routing) {
+		this.routing = routing;
 	}
 
 	public @Nullable Direction getRedstoneExit() {
@@ -63,6 +94,15 @@ public class JunctionRailBlockEntity extends BlockEntity {
 		return this.redstoneExit;
 	}
 
+	private static @Nullable RailShape shapeByName(String name) {
+		for (RailShape shape : RailShape.values()) {
+			if (shape.getSerializedName().equals(name)) {
+				return shape;
+			}
+		}
+		return null;
+	}
+
 	@Override
 	protected void saveAdditional(ValueOutput output) {
 		super.saveAdditional(output);
@@ -72,6 +112,9 @@ public class JunctionRailBlockEntity extends BlockEntity {
 		if (this.redstoneExit != null) {
 			output.putString("RedstoneExit", this.redstoneExit.getSerializedName());
 		}
+		if (this.idleShape != null) {
+			output.putString("IdleShape", this.idleShape.getSerializedName());
+		}
 	}
 
 	@Override
@@ -80,5 +123,6 @@ public class JunctionRailBlockEntity extends BlockEntity {
 		this.routes.clear();
 		input.read("Routes", ROUTES_CODEC).ifPresent(this.routes::putAll);
 		this.redstoneExit = input.getString("RedstoneExit").map(Direction::byName).orElse(null);
+		this.idleShape = input.getString("IdleShape").map(JunctionRailBlockEntity::shapeByName).orElse(null);
 	}
 }

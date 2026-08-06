@@ -109,6 +109,30 @@ public final class TrackScanner {
 		return Math.max(railTypeMultiplier(level, pos), ballastMultiplier(cart, level, pos));
 	}
 
+	/**
+	 * How much of the cart's own speed ceiling this track may reach. Without this,
+	 * every track bonus clamps to the same ceiling and gravel, double gravel and the
+	 * high-speed rail all end up exactly as fast.
+	 */
+	public static double trackCeilingFraction(AbstractMinecart cart, Level level) {
+		if (level == null) {
+			return 1.0;
+		}
+		BlockPos pos = railPos(cart);
+		if (railTypeMultiplier(level, pos) > 1.0) {
+			return 1.0; // high-speed rail: the full ceiling
+		}
+		double ballast = ballastMultiplier(cart, level, pos);
+		CrazymotivesConfig cfg = CrazymotivesConfig.get();
+		if (ballast >= cfg.ballastTwoLayersMultiplier) {
+			return cfg.ballastTwoLayersCeilingFraction;
+		}
+		if (ballast > 1.0) {
+			return cfg.ballastOneLayerCeilingFraction;
+		}
+		return 1.0; // plain rail is limited by its multiplier, not the ceiling
+	}
+
 	/** Forgets the cached ballast of a cart (used by tests / block updates). */
 	public static void forget(AbstractMinecart cart) {
 		BALLAST_CACHES.remove(cart);

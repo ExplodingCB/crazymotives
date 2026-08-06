@@ -1,0 +1,48 @@
+{
+ "speed/TrackScanner.java": [
+  [
+   "\t/** Forgets the cached ballast of a cart (used by tests / block updates). */",
+   "\t/**\n\t * How much of the cart's own speed ceiling this track may reach. Without this,\n\t * every track bonus clamps to the same ceiling and gravel, double gravel and the\n\t * high-speed rail all end up exactly as fast.\n\t */\n\tpublic static double trackCeilingFraction(AbstractMinecart cart, Level level) {\n\t\tif (level == null) {\n\t\t\treturn 1.0;\n\t\t}\n\t\tBlockPos pos = railPos(cart);\n\t\tif (railTypeMultiplier(level, pos) > 1.0) {\n\t\t\treturn 1.0; // high-speed rail: the full ceiling\n\t\t}\n\t\tdouble ballast = ballastMultiplier(cart, level, pos);\n\t\tCrazymotivesConfig cfg = CrazymotivesConfig.get();\n\t\tif (ballast >= cfg.ballastTwoLayersMultiplier) {\n\t\t\treturn cfg.ballastTwoLayersCeilingFraction;\n\t\t}\n\t\tif (ballast > 1.0) {\n\t\t\treturn cfg.ballastOneLayerCeilingFraction;\n\t\t}\n\t\treturn 1.0; // plain rail is limited by its multiplier, not the ceiling\n\t}\n\n\t/** Forgets the cached ballast of a cart (used by tests / block updates). */"
+  ]
+ ],
+ "speed/SpeedPipeline.java": [
+  [
+   "\t\treturn clamp(speed, vanillaBase, cart);",
+   "\t\treturn clamp(speed, vanillaBase, cart, TrackScanner.trackCeilingFraction(cart, cart.level()));"
+  ],
+  [
+   "\tpublic static double clamp(double speed, double vanillaBase, AbstractMinecart cart) {",
+   "\tpublic static double clamp(double speed, double vanillaBase, AbstractMinecart cart) {\n\t\treturn clamp(speed, vanillaBase, cart, 1.0);\n\t}\n\n\tpublic static double clamp(double speed, double vanillaBase, AbstractMinecart cart, double ceilingFraction) {"
+  ],
+  [
+   "\t\treturn Math.min(speed, Math.max(cap, vanillaBase));",
+   "\t\tif (Double.isFinite(ceilingFraction) && ceilingFraction > 0.0 && ceilingFraction < 1.0) {\n\t\t\tcap *= ceilingFraction;\n\t\t}\n\t\treturn Math.min(speed, Math.max(cap, vanillaBase));"
+  ]
+ ],
+ "config/CrazymotivesConfig.java": [
+  [
+   "\tpublic double maxBlocksPerTick = 8.0;",
+   "\t/** Fraction of a cart's ceiling reachable on ballast; high-speed rail always allows 100%. */\n\tpublic double ballastOneLayerCeilingFraction = 0.65;\n\tpublic double ballastTwoLayersCeilingFraction = 0.80;\n\tpublic double maxBlocksPerTick = 8.0;"
+  ],
+  [
+   "\t\tmaxBlocksPerTick = readDouble(json, \"maxBlocksPerTick\", maxBlocksPerTick);",
+   "\t\tballastOneLayerCeilingFraction = readDouble(json, \"ballastOneLayerCeilingFraction\", ballastOneLayerCeilingFraction);\n\t\tballastTwoLayersCeilingFraction = readDouble(json, \"ballastTwoLayersCeilingFraction\", ballastTwoLayersCeilingFraction);\n\t\tmaxBlocksPerTick = readDouble(json, \"maxBlocksPerTick\", maxBlocksPerTick);"
+  ],
+  [
+   "\t\tjson.addProperty(\"maxBlocksPerTick\", maxBlocksPerTick);",
+   "\t\tjson.addProperty(\"ballastOneLayerCeilingFraction\", ballastOneLayerCeilingFraction);\n\t\tjson.addProperty(\"ballastTwoLayersCeilingFraction\", ballastTwoLayersCeilingFraction);\n\t\tjson.addProperty(\"maxBlocksPerTick\", maxBlocksPerTick);"
+  ]
+ ],
+ "__new_files__": {
+  "mixin/TierBearingsMixin.java": "TierBearingsMixin.java"
+ },
+ "__mixins_json__": [
+  "TierBearingsMixin"
+ ],
+ "mixin/NewMinecartBehaviorMixin.java": [
+  [
+   "\t\tVec3 boosted = cir.getReturnValue();",
+   "\t\tVec3 boosted = cir.getReturnValue();\n\t\t// (ballast gets its own, smaller boost below - see crazymotives$ballastBoost)"
+  ]
+ ]
+}
