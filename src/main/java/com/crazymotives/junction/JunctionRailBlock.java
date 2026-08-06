@@ -199,6 +199,11 @@ public class JunctionRailBlock extends BaseRailBlock implements EntityBlock {
 	@Override
 	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
 			BlockHitResult hit) {
+		// Only react to a genuinely empty hand, so that holding a block and
+		// right-clicking a junction still places that block.
+		if (!player.getMainHandItem().isEmpty()) {
+			return InteractionResult.PASS;
+		}
 		if (level.isClientSide()) {
 			return InteractionResult.SUCCESS;
 		}

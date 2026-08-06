@@ -1,13 +1,14 @@
 {
   "type": "minecraft:crafting_shaped",
+  "category": "misc",
   "key": {
     "I": "minecraft:iron_block",
     "S": "minecraft:stick"
   },
   "pattern": [
-    "III",
+    "I I",
     "ISI",
-    "   "
+    "I I"
   ],
   "result": {
     "id": "crazymotives:high_speed_rail",

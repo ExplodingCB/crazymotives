@@ -20,7 +20,7 @@ feature flag path). None of this works on `OldMinecartBehavior`, which breaks ab
 |---|---|
 | How is a link stored? | `UUID` in save data (authoritative) + `int` entity id in synched entity data (client only) |
 | What is the solver? | **Rigid body along arc length**: one scalar train speed from a mass-weighted force sum + a small per-cart proportional arc-length trim. **Not** a spring. |
-| Does a 10-cart train hold at 8 blocks/tick? | **Yes.** Max gap error 0.37 blocks under heavy synthetic disturbance, 0.00 blocks without. A 32-cart train is no worse. `[S8]` |
+| Does a 10-cart train hold at 8 blocks/tick? | **Yes.** Max gap error **0.44 blocks** under heavy synthetic disturbance (0.05 b/t of gaussian noise injected into every cart every tick), and exactly **0.00** without. A 32-cart train measures 0.48 — no worse. `[S8]` |
 | Does a spring hold? | No. A 32-cart spring chain reaches 15.8 blocks of error and snaps 13 couplings under the same disturbance. `[S13]` |
 | Furnace balance | ~**1 fuelled furnace cart per 2.5 full chest wagons** to hold the speed cap. `[S3]` |
 | Fuel | ~1800 blocks per coal at 2.0 b/t, ~600 at 8.0 b/t. `[S11]` |
@@ -43,10 +43,11 @@ This is a **second-order loop in series**, N of them chained. It was implemented
 counts:
 
 1. **Errors compound down the consist.** In a 32-cart train the mean absolute error of the
-   last 8 couplings is **5.0×** that of the first 8; the rigid solver's ratio is **0.77**.
+   last 8 couplings is **5.01×** that of the first 8 (0.6192 vs 0.1236 blocks); the rigid solver's ratio is **0.77** (0.0536 vs 0.0695).
    The spring's disturbance propagates as a wave that amplifies with N. `[S13]`
 2. **It tears long trains apart.** Same 32-cart test: peak error **15.84 blocks**, **13
-   couplings past `BREAK_DIST`**. Rigid: 0.48 blocks, zero breaks. `[S13]`
+   couplings past `BREAK_DIST`**. Rigid, identical consist and identical noise: **0.48
+   blocks, zero breaks**. `[S13]`
 3. **`leaderSpeed` is the wrong feed-forward.** Each cart runs vanilla
    `calculateTrackSpeed` independently, so a slope, a powered rail or a container-drag
    difference gives neighbouring carts genuinely different speeds and the spring spends
@@ -642,11 +643,50 @@ private void gm$trainCap(ServerLevel level, CallbackInfoReturnable<Double> cir) 
 }
 ```
 
+Hook **both** `AbstractMinecart.getMaxSpeed` and `NewMinecartBehavior.getMaxSpeed`.
+`SIM_AUDIT.md` §0.3 establishes that the entity method is what `calculateTrackSpeed` and
+`comeOffTrack` consult, while the behavior method feeds the client lerp-step weight — hook
+only the entity one and long trains at 8 b/t will render with visibly wrong interpolation.
+
 Also **disable vanilla's `push` field mechanic** while coupled. `MinecartFurnace.push` +
 `applyNaturalSlowdown`'s `deltaMovement.multiply(0.8,0,0.8).add(push)` is a completely
 separate propulsion model that will fight the train solver. While coupled, `push` should be
 forced to `Vec3.ZERO` and the tractive-force model used instead. Uncoupled furnace carts
 keep vanilla behaviour untouched.
+
+
+### 5.6 Why tractive force, and not just more powered rail
+
+`tools/SIM_AUDIT.md` (independent audit of the 26.2 movement code) establishes a fact that
+turns the furnace-cart proposal from "a nice idea" into "the only way this works":
+
+> `TrackIteration.hasBoosted` is **per tick**, not per iteration. A cart receives **at most
+> one +0.06 boost per tick**, no matter how many powered rails it crosses.
+
+The equilibrium is therefore closed-form, `v_terminal = 0.06 / (1 - slowdown)`:
+
+| cart | slowdown | terminal speed on 100 % powered rail |
+|---|---|---|
+| empty minecart | 0.975 | **2.40 b/t** |
+| full chest cart | 0.9555 | 1.35 b/t |
+| empty chest cart | 0.9701 | 2.01 b/t |
+
+Powered-rail **density is irrelevant** — every 1, 2 or 3 blocks all measure exactly 2.4000
+b/t. So an 8.0 b/t high-speed rail is a *track* capability that vanilla propulsion simply
+cannot reach.
+
+For a *train* it is worse still, because the boost is mass-weighted (§4.4): a 10-cart
+consist with one cart over a booster gets `0.06/10` of the impulse. A fully-boostered
+10-cart loaded train tops out around 1.35 b/t.
+
+The tractive-force model has no such ceiling: `v_top = n·F_ENGINE / R` with
+`F_ENGINE = 0.37 × cap` gives a lone locomotive `v_top ≈ 9.9 × cap`, so it is *cap*-limited,
+not propulsion-limited, and a loaded consist is limited by how many engines you bolt on.
+**That is the whole design.** Powered rails become what they should be — a starter and a
+top-up — and the furnace cart becomes the thing that actually moves freight.
+
+It also resolves an open question from `DESIGN.md`: high-speed rail does not need to be a
+3.4× booster. It needs to raise the *cap*; the engines supply the force.
 
 ---
 
@@ -969,14 +1009,14 @@ justifies it.
 | `REST_LENGTH` | **1.20** blocks | `[S10]` min chord through a 90° corner is 1.058, clear of the 0.98 hitbox. At 1.00 it measures 0.918 and the carts intersect. 1.10 is the true floor; 1.20 is the floor plus margin for the trim's steady-state error. |
 | `MAX_COUPLE_DIST` | **2.00** blocks | Reachable by hand, still unambiguous about which cart is meant. |
 | `BREAK_DIST` | **4.00** blocks | Above every measured transient (worst observed: 1.9 during a derailment) and below anything a player would read as "still a train". |
-| `MAX_TRAIN_LENGTH` | **32** carts | `[S8]`/`[S13]` show 32 is no worse than 10. The limit is chunk-loading (38 blocks of train), not the solver. |
+| `MAX_TRAIN_LENGTH` | **32** carts | `[S8]` measures maxErr 0.44 at 10 carts and 0.48 at 32 — flat in N. The limit is chunk-loading (38 blocks of train), not the solver. |
 | `K_TRIM` | **0.35** | `[S2]` step response. `GOOD` at both 1-tick and 2-tick measurement latency: recovers a 0.6-block yank in 7 and 6 ticks with 2 % and 6 % overshoot. K = 0.5 rings at 2-tick latency (25 % overshoot); K ≥ 1.0 diverges (88 blocks). K ≤ 0.2 is sluggish. |
 | `V_TRIM_MAX_FRAC` | **0.25** × cap | Enough authority for normal noise, small enough that a solver bug cannot fling a cart. |
 | `DEADBAND` | **0.01** blocks | Kills 1-tick jitter without letting real error accumulate. |
 | `HARD_ERR` | **0.60** blocks (= ½ `REST_LENGTH`) | `[S8]` — without escalation a noise burst let carts overtake and the consist exploded to 47 blocks of error. |
 | `CMD_ABS_MAX_FRAC` | **2.0** × cap | §8.1. Prevents a solver divergence from hanging the server thread. |
 | `RIGID_3D_COUPLER` | **false** | `[S5]` — the 3-D-chord variant steps the target 0.35 blocks at every slope entry and trips `HARD_ERR` on every hill. |
-| `BRAKE_KEEP` | **0.75** | `[S4]` — an 8-cart loaded train stops from 2.0 b/t in ~10 ticks over the brake section, with zero telescoping. |
+| `BRAKE_KEEP` | **0.75** | `[S4]` — an 8-cart loaded train stops from 2.0 b/t in 10 ticks (1.504 -> 1.235 -> 0.930 -> 0.636 -> 0.436 -> 0.268 -> 0.165 -> 0.102 -> 0.063 -> 0.039 -> 0), with the consist length exactly 8.4000 throughout: zero telescoping. |
 | `BRAKE_CUTS_TRACTION` | **true** | Otherwise the engines fight the brake and the train never fully stops. |
 
 ### 9.2 Mass and propulsion
