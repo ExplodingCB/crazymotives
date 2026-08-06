@@ -1,114 +1,95 @@
-# Golden Minecart
+# Crazymotives
 
-A **Fabric mod for Minecraft 26.2** that adds the **Golden Minecart** — a golden
-minecart that travels **5x faster** than a normal minecart.
+A **Fabric mod for Minecraft 26.2** that overhauls minecarts into an actual transport network:
+four tiers of cart, five kinds of track, junctions that route by destination, and stations that
+can stop a cart travelling at 160 blocks/second.
+
+> **The rule:** a better cart raises how fast you *can* go; better track decides how much of
+> that you actually *get*.
 
 ## Features
 
-- 🚂 **Golden Minecart** entity — a custom minecart that reaches 5x the top
-  speed of a normal minecart (on rails, off rails, and in water).
-- ✨ **Golden look** — golden item + entity textures (recolored from the
-  vanilla minecart), no more squinting at gray carts.
-- 📦 Works with both minecart movement systems in 26.2: the classic movement
-  and the new **"Minecart Improvements"** behavior (it scales the same
-  `getMaxSpeed` hook the game rule `max_minecart_speed` feeds).
-- 🛤️ **High-Speed Rail** block — a wide, three-blocks-across train track that
-  works exactly like a powered rail (redstone powers it, it accelerates carts
-  while powered and brakes them while unpowered) but lets **any** minecart run
-  at **20x** the normal top speed.
-- 🧪 Dispensers can place it, it drops itself when destroyed, and it sits in
-  the **Tools & Utilities** creative tab right after the normal Minecart.
+| | |
+|---|---|
+| **Tiered minecarts** | Wooden (1.0 b/t) · Golden (4.0) · Diamond (6.0) · Netherite (8.0). Vanilla is 0.4 b/t. |
+| **Early-game rails** | Wooden Rail (no ore at all, 60% cap) and Copper Powered Rail (80% cap). |
+| **High-Speed Rail** | Three blocks wide, glows when powered, unlocks a cart's full ceiling. |
+| **Gravel ballast** | Gravel *under* a rail: one layer 65%, two layers 80%. |
+| **Junction rails** | Route carts by destination tag or by redstone; they spring back to neutral. |
+| **Stations** | Catch, hold and launch carts; report occupancy to a comparator. |
+| **In-game manual** | A 29-page book handed to every player on first join. |
+| **Config** | `config/crazymotives.json`, plus a Mod Menu screen if Mod Menu is installed. |
 
-## Crafting
+## Requirements
 
-Craft it like a normal minecart, but with gold ingots and a diamond in the
-middle:
-
-|     |      |     |
-|-----|------|-----|
-| Gold Ingot | Diamond | Gold Ingot |
-| Gold Ingot | Gold Ingot | Gold Ingot |
-| - | - | - |
-
-* 6 × Gold Ingot
-* 1 × Diamond
-
-## Speed
-
-A normal minecart tops out at **8 blocks/second** (game rule
-`max_minecart_speed`, default 8, in the new movement system; 0.4 blocks/tick
-in classic movement). The Golden Minecart multiplies that by **5**:
-
-- **40 blocks/second** top speed on rails (new movement system)
-- **2.0 blocks/tick** top speed (classic movement)
-
-## High-Speed Rail
-
-A wide train track: wooden ties spanning three blocks with steel rails on top
-and a centre guide rail, so a line of them looks like a real railway instead of
-a single thin rail.
-
-It **is** a powered rail in every mechanical sense — it needs redstone power
-(a lever, a redstone block, a torch...), it chains power to the next
-high-speed rails like powered rails do, it accelerates carts while powered,
-stops them while unpowered, connects to ordinary rails, is placed on any solid
-block and drops itself when broken.
-
-The difference is the speed cap: on a high-speed rail a minecart may travel at
-**20x** the normal top speed (8 blocks/tick ≈ 160 blocks/second), and the rail
-accelerates hard enough to actually reach it. The multipliers do not stack —
-a Golden Minecart runs at 20x on a high-speed rail and at its usual 5x
-everywhere else.
-
-Crafting (**64 rails per craft**):
-
-|     |      |     |
-|-----|------|-----|
-| Iron Block | Iron Block | Iron Block |
-| Iron Block | Stick | Iron Block |
-| - | - | - |
-
-* 6 × Iron Block
-* 1 × Stick
-
-Note for vanilla carts: an ordinary minecart in a default world uses the
-classic movement system, which limits it to roughly 2.2 blocks/tick (~5x) even
-on a high-speed rail. Enable the **Minecart Improvements** data pack and
-ordinary carts get the full 20x too. The Golden Minecart always gets it,
-because its movement is forced onto the new system (see below).
-
-## Why doesn't it fly off slopes any more?
-
-A default 26.2 world has `minecart_improvements` disabled, so minecarts use the
-classic movement code. That code only adjusts a cart's height on a slope when
-the cart moves exactly one block in a tick — a 5x cart covers 2 blocks per
-tick, skips the adjustment and derails at the top of a slope, which is why a
-fast cart could shoot back the other way.
-
-The mod therefore puts its carts on the new "Minecart Improvements" movement
-behavior in **every** world (it walks the track rail by rail and is correct at
-any speed), and falls back to the vanilla default for the
-`max_minecart_speed` game rule when that rule is missing from the world.
-Slopes, curves and junctions now behave at 5x and at 20x.
+- Minecraft **26.2**, Fabric Loader **0.19.3+**, Java **25**
+- **[Fabric API](https://modrinth.com/mod/fabric-api)** — required
+- **[Mod Menu](https://modrinth.com/mod/modmenu)** — optional, adds the config screen
 
 ## Building
 
-Requirements: JDK 25, internet access (Gradle downloads Minecraft + Fabric).
+```bash
+JAVA_HOME=/path/to/jdk25 ./gradlew build
+```
+
+The jar lands in `build/libs/`. Before shipping one, always run:
 
 ```bash
-./gradlew build
+sh tools/preflight.sh
 ```
 
-The mod jar lands in `build/libs/crazymotives-1.0.0.jar`. Drop it into your
-`.minecraft/mods` folder (requires Fabric Loader >= 0.19.3 and Fabric API
-0.156.0+26.2 for Minecraft 26.2).
+which checks two things that have each broken a release here: that every required mixin is still
+registered, and that every `.java` has a matching `.class` in the jar (a *successful* Gradle build
+has shipped a jar with missing classes after a corrupted incremental compile). It also runs
+`tools/recipe_conflicts.py`, which expands item tags and compares every recipe against all 733
+vanilla shaped recipes — that check exists because the wooden minecart originally used the exact
+boat recipe, silently making one of the two uncraftable.
 
-## Project layout
+## How the speed system works
 
 ```
-src/main/java/com/crazymotives/       # entity, item, registries (common)
-src/main/java/com/crazymotives/block/ # high-speed rail block + registration
-src/main/java/com/crazymotives/mixin/ # minecart movement + rail behaviour fixes
-src/client/java/com/crazymotives/   # client renderer (golden texture)
-src/main/resources/                   # fabric.mod.json, models, recipe, lang
+maxSpeed = min( 0.4 × cartTier × trackMultiplier ,   tierCeiling × trackCeilingFraction ,   globalCap )
 ```
+
+Track bonuses **compete** (`max`) rather than stacking, so gravel under a High-Speed Rail adds
+nothing. A rail whose multiplier is **below** 1.0 (wooden, copper) is a hard ceiling on the whole
+track instead, so ballast can't rescue a slow rail.
+
+Two separate levers matter: **cart tier controls drag**, **track type controls the cap**. With only
+one of them, every track type flattens to the same speed.
+
+### The mixins are load-bearing
+
+`crazymotives.mixins.json` must always contain at least `AbstractMinecartMixin`,
+`AbstractMinecartSpeedMixin`, `MinecartBehaviorAccessor`, `NewMinecartBehaviorMixin`,
+`OldMinecartBehaviorMixin` and `TierBearingsMixin`. Never remove one to make a build pass —
+`preflight.sh` will catch it.
+
+`AbstractMinecartMixin` exists because default 26.2 worlds still use *classic* minecart movement
+(`minecart_improvements` ships in `DataPacks.Disabled`), which is hard-capped at 2.0 b/t and
+reverses direction on slopes above 1 b/t. The mixin forces modern movement for mod carts only.
+
+## Layout
+
+```
+src/main/java/com/crazymotives/
+  cart/      tiered minecart entity + items      speed/   ballast, track scanning, the clamp
+  block/     high-speed rail                     junction/ switch rails + destination tags
+  rails/     wooden + copper powered rails       station/  station block
+  guide/     the in-game manual                  mixin/    the six required mixins
+docs/        TRAINS.md (train design), MODRINTH_DESCRIPTION.md
+tools/       preflight.sh, recipe_conflicts.py, physics simulators + tests
+```
+
+## Simulators
+
+`tools/minecart_sim.py` and `minecart_sim_classic.py` reimplement both of Minecraft's minecart
+movement systems in Python, so speed changes can be reasoned about without launching the game;
+`tools/test_minecart_sim.py` holds 38 assertions pinning them to measured in-game behaviour.
+`tools/train_sim.py` covers the (designed, not yet implemented) coupling system in `docs/TRAINS.md`.
+
+Both were audited against the decompiled game source — see `tools/SIM_AUDIT.md`.
+
+## Licence
+
+MIT — see [LICENSE](LICENSE).
