@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "I": "minecraft:iron_block",
+    "S": "minecraft:stick"
+  },
+  "pattern": [
+    "III",
+    "ISI",
+    "   "
+  ],
+  "result": {
+    "id": "crazymotives:high_speed_rail",
+    "count": 64
+  }
+}

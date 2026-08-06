@@ -1,6 +1,6 @@
 # Minecart Overhaul — Design & Roadmap
 
-Target: **Minecraft 26.2 / Fabric**. Current mod id: `goldenminecart` (see "Open decisions").
+Target: **Minecraft 26.2 / Fabric**. Current mod id: `crazymotives` (see "Open decisions").
 
 ## 0. The one rule that makes everything compose
 
@@ -106,7 +106,7 @@ length, furnace power/mass constants.
 - **Phase 5** Polish: sounds, particles, advancements, in-game guide book.
 
 ## 6. Open decisions (need user input)
-1. **Mod identity**: rename `goldenminecart` -> e.g. `railworks` **now** (item/block IDs change; painless
+1. **Mod identity**: rename `crazymotives` -> e.g. `railworks` **now** (item/block IDs change; painless
    today, breaks worlds later)?
 2. **Multiplier stacking**: confirm "track bonuses take the max, cart tier multiplies" (see §0).
 3. **Global speed clamp**: proposed default 8 blocks/tick (160 m/s) — the value the new movement is

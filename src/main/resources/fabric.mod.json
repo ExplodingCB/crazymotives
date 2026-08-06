@@ -1,8 +1,8 @@
 {
 	"schemaVersion": 1,
-	"id": "goldenminecart",
+	"id": "crazymotives",
 	"version": "${version}",
-	"name": "Golden Minecart",
+	"name": "Crazymotives",
 	"description": "Adds a golden minecart that travels 5x faster than a normal minecart. Crafted from gold ingots and a diamond.",
 	"authors": [
 		"Chase"
@@ -11,16 +11,19 @@
 		"sources": "https://github.com/"
 	},
 	"license": "MIT",
-	"icon": "assets/goldenminecart/icon.png",
+	"icon": "assets/crazymotives/icon.png",
 	"environment": "*",
 	"entrypoints": {
 		"main": [
-			"com.goldenminecart.GoldenMinecartMod"
+			"com.crazymotives.CrazymotivesMod"
 		],
 		"client": [
-			"com.goldenminecart.client.GoldenMinecartModClient"
+			"com.crazymotives.client.CrazymotivesModClient"
 		]
 	},
+	"mixins": [
+		"crazymotives.mixins.json"
+	],
 	"depends": {
 		"fabricloader": ">=0.19.3",
 		"minecraft": "~26.2",

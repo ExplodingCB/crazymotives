@@ -46,14 +46,14 @@ Requirements: JDK 25, internet access (Gradle downloads Minecraft + Fabric).
 ./gradlew build
 ```
 
-The mod jar lands in `build/libs/golden-minecart-1.0.0.jar`. Drop it into your
+The mod jar lands in `build/libs/crazymotives-1.0.0.jar`. Drop it into your
 `.minecraft/mods` folder (requires Fabric Loader >= 0.19.3 and Fabric API
 0.156.0+26.2 for Minecraft 26.2).
 
 ## Project layout
 
 ```
-src/main/java/com/goldenminecart/     # entity, item, registries (common)
-src/client/java/com/goldenminecart/   # client renderer (golden texture)
+src/main/java/com/crazymotives/     # entity, item, registries (common)
+src/client/java/com/crazymotives/   # client renderer (golden texture)
 src/main/resources/                   # fabric.mod.json, models, recipe, lang
 ```

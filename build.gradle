@@ -14,7 +14,7 @@ loom {
 	splitEnvironmentSourceSets()
 
 	mods {
-		"goldenminecart" {
+		"crazymotives" {
 			sourceSet sourceSets.main
 			sourceSet sourceSets.client
 		}
