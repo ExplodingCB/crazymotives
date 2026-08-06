@@ -61,9 +61,6 @@ public final class CrazymotivesMod implements ModInitializer {
 					output.insertAfter(ModCartItems.WOODEN_MINECART, ModCartItems.DIAMOND_MINECART);
 					output.insertAfter(ModCartItems.DIAMOND_MINECART, ModCartItems.NETHERITE_MINECART);
 					output.insertAfter(Items.ACTIVATOR_RAIL, ModItems.HIGH_SPEED_RAIL);
-					output.insertAfter(ModItems.HIGH_SPEED_RAIL, ModUtility.BRAKE_RAIL_ITEM);
-					output.insertAfter(ModUtility.BRAKE_RAIL_ITEM, ModUtility.BOOSTER_RAIL_ITEM);
-					output.insertAfter(ModUtility.BOOSTER_RAIL_ITEM, ModUtility.SIGNAL_TOWER_ITEM);
 					output.insertAfter(ModUtility.SIGNAL_TOWER_ITEM,
 							com.crazymotives.junction.ModJunction.JUNCTION_RAIL_ITEM);
 					output.insertAfter(com.crazymotives.junction.ModJunction.JUNCTION_RAIL_ITEM,

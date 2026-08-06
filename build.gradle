@@ -7,7 +7,10 @@ version = project.mod_version
 group = project.maven_group
 
 repositories {
-	// No extra repositories needed; Loom adds the essential maven repositories.
+	maven {
+		name = 'Terraformers'
+		url = 'https://maven.terraformersmc.com/releases'
+	}
 }
 
 loom {
@@ -27,6 +30,13 @@ dependencies {
 
 	// Fabric API. This is technically optional, but you probably want it anyway.
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	// Mod Menu: compile-only (26.x needs no remapping), so the mod runs fine without it installed.
+	compileOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
+	clientCompileOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
+
+	// Mod Menu: compile-only so the mod still runs without it installed.
+
 }
 
 processResources {

@@ -7,19 +7,19 @@
       "model": "crazymotives:block/junction_rail",
       "y": 90
     },
+    "shape=ascending_north": {
+      "model": "crazymotives:block/junction_rail_raised_ne"
+    },
     "shape=ascending_east": {
       "model": "crazymotives:block/junction_rail_raised_ne",
       "y": 90
     },
+    "shape=ascending_south": {
+      "model": "crazymotives:block/junction_rail_raised_sw"
+    },
     "shape=ascending_west": {
       "model": "crazymotives:block/junction_rail_raised_sw",
       "y": 90
-    },
-    "shape=ascending_north": {
-      "model": "crazymotives:block/junction_rail_raised_ne"
-    },
-    "shape=ascending_south": {
-      "model": "crazymotives:block/junction_rail_raised_sw"
     },
     "shape=south_east": {
       "model": "crazymotives:block/junction_rail_corner"

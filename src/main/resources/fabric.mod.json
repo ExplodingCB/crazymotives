@@ -21,6 +21,9 @@
 		],
 		"client": [
 			"com.crazymotives.client.CrazymotivesModClient"
+		],
+		"modmenu": [
+			"com.crazymotives.client.CrazymotivesModMenu"
 		]
 	},
 	"mixins": [

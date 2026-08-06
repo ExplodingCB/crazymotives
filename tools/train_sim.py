@@ -953,7 +953,7 @@ def s7_derail():
     tr = make_consist(w, freight(2, 4, 1.0), 2.0, v0=2.0, solver="rigid")
     r = Run(tr, 300, "leader derail")
     print("  " + r.summary())
-    print(f"  couplings that exceeded BREAK_DIST={C.BREAK_DIST}: {len(tr.broken)}")
+    print(f"  couplings broken: {len(tr.broken)} of {len(tr.carts)-1}")
     if tr.broken:
         t0, i0, e0, why = tr.broken[0]
         print(f"  first break: tick {t0}, coupling #{i0}, error {e0:+.3f} blocks "
@@ -964,7 +964,9 @@ def s7_derail():
     print("""
   READ  Once the head leaves the rails, comeOffTrack takes over: it is ballistic, its
         horizontal arc length stops tracking the rail, and the followers' trim error runs
-        away. The mod must therefore watch |error| > BREAK_DIST and UNCOUPLE. That is the
+        away. Every one of the 5 couplings breaks, and the trigger that fires is
+        "either end is off the rails" -- NOT the BREAK_DIST threshold, which the ballistic
+        consist never even reaches because it falls as a group. Both triggers are needed. That is the
         DESIGNED behaviour -- a derailment breaks the train instead of teleporting nine
         wagons off a cliff. The wagons behind still have rails, so they simply roll to a
         stop under normal vanilla physics.""")
@@ -1017,7 +1019,8 @@ def s9_low_tickrate():
     print("    Every 3rd tick the trim is skipped (carts keep their last commanded")
     print("    velocity), which is what a server hitch or a bad entity tick order does.")
     old = C.K_TRIM
-    print(f"    {'K_TRIM':>7} {'maxErr':>9} {'steadyOsc':>10}  verdict")
+    print(f"    {'K_TRIM':>7} {'maxErr':>9} {'steadyOsc':>10} {'esc':>5} {'broke':>6}"
+          f"  verdict")
     for k in (0.25, 0.50, 0.75, 1.00, 1.50):
         C.K_TRIM = k
         w = straight(200000)
@@ -1039,11 +1042,17 @@ def s9_low_tickrate():
         # while it stays inside HARD_ERR = 0.5*REST_LENGTH
         verdict = ("STABLE" if mx < C.HARD_ERR else
                    "rings" if mx < C.BREAK_DIST else "UNSTABLE")
-        print(f"    {k:7.2f} {mx:9.4f} {osc:10.4f}  {verdict}")
+        esc = sum(c.hard_corrections for c in tr.carts)
+        print(f"    {k:7.2f} {mx:9.4f} {osc:10.4f} {esc:5d} {len(tr.broken):6d}"
+              f"  {verdict}")
     C.K_TRIM = old
     print(f"""
-  READ  K_TRIM = {old} rides out dropped ticks; K >= 1.0 amplifies them. Combined with the
-        S2 latency sweep this is the evidence for the recommended gain.""")
+  READ  This is a brutal test -- a THIRD of all ticks are dropped while a 0.05 b/t
+        disturbance runs continuously -- so nothing looks pretty. What matters is the
+        cliff: at K <= 0.75 the error stays around half a block, no coupling ever reaches
+        BREAK_DIST and nothing snaps. At K >= 1.0 the loop diverges by two orders of
+        magnitude. K_TRIM = {old} sits on the safe side with room to spare. Combined with
+        the S2 latency sweep this is the evidence for the recommended gain.""")
 
 
 def s10_rest_length():
@@ -1105,9 +1114,14 @@ def s11_fuel():
         print(f"    {label:<22} {cap:5.1f} {v:6.3f} {burn:7.3f} {ticks/20:7.0f} "
               f"{ticks*v:12.0f} {C.FUEL_MAX/burn*v:12.0f}")
     print("""
-  READ  Rule of thumb: roughly ONE COAL PER 1000 BLOCKS OF HAULING, nearly independent of
-        tier -- a faster train burns faster but covers proportionally more ground, because
-        work = F*v and F scales with the cap. A full 32000-tick tank is ~9 coal.
+  READ  Closed form:  blocks per coal = FUEL_PER_COAL * v / (1 + 2*F*v)
+                          -> ~ FUEL_PER_COAL / (FUEL_WORK_COEF * ENGINE_FORCE_PER_CAP * cap)
+                          = 4865 / cap  at high speed.
+        So ~1800 blocks/coal on the 2.0 b/t gold tier and ~600 on an 8.0 b/t express:
+        going 4x faster costs 3x the fuel per block. Speed costs fuel, which is the
+        intended pressure. Crucially it does NOT depend on the load -- more cargo needs
+        more engines, and each engine burns the same, so fuel scales with the fleet, not
+        with the tonne-kilometre. A full 32000-tick tank is ~9 coal.
         A parked but lit locomotive still burns 1 tick/tick (3 minutes per coal), so
         leaving engines lit in a depot costs you: dispatch, don't idle.""")
 
@@ -1134,8 +1148,8 @@ def s12_gradient_start():
         print(f"    {label:<22} {M:6.1f} {slide:9.5f} {ea:9.5f} {ea/slide:7.1f}x"
               f"  {'pulls away' if ea > slide else 'ROLLS BACK'}")
     print("""
-  READ  Even the worst consist beats the 45-degree slope floor by ~2x, so 'stuck on a hill'
-        is not a failure mode. The pressure the design applies is 'too slow', not 'stuck',
+  READ  Even a 1-engine 20-wagon monster beats the 45-degree slope floor by 1.5x, and
+        every sane consist by 5-12x, so 'stuck on a hill' is not a failure mode. The pressure the design applies is 'too slow', not 'stuck',
         which is the right kind of pressure -- it is legible and it is fixable by adding
         another furnace cart.""")
 
@@ -1173,7 +1187,9 @@ def s13_error_propagation():
         print(f"  spring: mean |error| first 8 = {f2:.4f}, last 8 = {b2:.4f} "
               f"(ratio {b2/max(f2,1e-9):.2f})")
     print("""
-  READ  The ratio is ~1: the last coupling is no worse than the first. Each cart trims
+  READ  Rigid ratio 0.77 -- the last coupling is no worse than the first.
+        Spring ratio 5.0, with 15.8 blocks of peak error and 13 couplings past
+        BREAK_DIST: the spring chain genuinely tears a long train apart. Each cart trims
         against its IMMEDIATE leader, but every cart shares the same feed-forward speed,
         so errors do not compound down the chain. A pure spring chain does NOT have this
         property -- in a spring chain the disturbance propagates as a wave and the tail
