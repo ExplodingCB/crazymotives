@@ -75,15 +75,35 @@ class C:
     MAX_TRAIN_LENGTH = 32     # carts
 
     # --- constraint solver -------------------------------------- [S2,S9,S13]
-    K_TRIM           = 0.50   # per-tick proportional gain on arc-length error
+    K_TRIM           = 0.35   # per-tick proportional gain on arc-length error
     V_TRIM_MAX_FRAC  = 0.25   # trim clamped to +-25% of the train's max speed
     DEADBAND         = 0.01   # blocks; below this no trim (kills 1-tick jitter)
-    HARD_ERR         = 0.60   # blocks; beyond this the follower is REPOSITIONED,
-                              # not merely re-velocitied. 0.5 * REST_LENGTH.
-                              # Without this a rare noise burst lets carts overtake
-                              # each other and the train inverts (measured: a 10-cart
-                              # consist exploded to 47 blocks of error after ~870
-                              # ticks of heavy disturbance).
+    HARD_ERR         = 0.60   # blocks (= 0.5*REST_LENGTH). Beyond this the trim is
+                              # given UNLIMITED authority (it may command any speed
+                              # needed to close the gap in one tick) instead of being
+                              # clamped to V_TRIM_MAX. Without this escalation a rare
+                              # noise burst lets two carts overtake each other, the
+                              # "forward" direction inverts, and the consist explodes
+                              # (measured: 47 blocks of error after ~870 ticks).
+                              # NOTE the escalated trim is still delivered through
+                              # stepAlongTrack, so the cart never leaves the rail.
+                              # A raw setPos() teleport here is NOT safe: on a slope
+                              # it pushes the cart off the track (measured).
+    CMD_ABS_MAX_FRAC = 2.0    # HARD clamp on any commanded speed, as a multiple of
+                              # the train cap. NewMinecartBehavior.moveAlongTrack has
+                              # NO iteration cap -- it loops once per rail block the
+                              # cart crosses. Handing it a diverged velocity therefore
+                              # hangs the server thread (measured: >10000 iterations in
+                              # one tick when K_TRIM=1.0 with a 2-tick-stale
+                              # measurement). This clamp is a non-negotiable safety
+                              # rail, not a tuning knob.
+    RIGID_3D_COUPLER = False  # if True, hold the 3-D chord at REST_LENGTH via
+                              # rest_h = sqrt(REST^2 - dy^2). Geometrically prettier,
+                              # but it steps the target by 0.35 blocks at every slope
+                              # entry and trips the HARD_ERR escalation on every hill.
+                              # False = hold HORIZONTAL spacing (what stepAlongTrack
+                              # conserves); the coupler then stretches to 1.41x on a
+                              # 45-degree slope, which is purely cosmetic.
 
     # --- naive spring solver (comparison only) ------------------------- [S1]
     K_SPRING         = 0.50
@@ -178,10 +198,21 @@ class TrainCart(Minecart):
 
     # ---- breadcrumbs + HORIZONTAL arc length -----------------------------
     def _accumulate(self, before):
+        """Advance the signed horizontal arc length.
+
+        CRITICAL: the sign must be taken against the TRAIN'S FORWARD direction,
+        not against the cart's own velocity. stepAlongTrack always rewrites
+        deltaMovement to point the way the cart actually moved, so a cart that
+        was deliberately commanded a NEGATIVE speed (to close a gap) would record
+        its reverse motion as forward progress. The accumulator then drifts from
+        reality, the trim starts correcting in the wrong direction, and the
+        consist tears itself apart. (Measured: cart 6 of a 10-cart train ended up
+        3.1 blocks of arc length out of sync and overtook cart 7.)"""
         d = self.pos - before
         h = d.horizontal_length()
         if h > 1e-9:
-            sign = 1.0 if d.dot(self.vel) >= 0 else -1.0
+            ref = self._fwd if (self.coupled and self._fwd is not None) else self.vel
+            sign = 1.0 if d.dot(ref) >= 0 else -1.0
             self.s += sign * h
             self.trail.append((self.s, V3(self.pos.x, self.pos.y, self.pos.z)))
             if len(self.trail) > 512:
@@ -275,7 +306,8 @@ class Train:
         self.disturb = disturb        # stddev of a random per-cart speed kick
         self.rng = random.Random(seed)
         self.v = carts[0].vel.horizontal_length()
-        self.broken = []              # (tick, index, error) where a coupling snapped
+        self.broken = []              # (tick, index, error, why) -- coupling snapped
+        self._broken_idx = set()
         self.err_hist = []            # deque of past error vectors, for latency
         for i, c in enumerate(carts):
             c.coupled = (solver != "none")
@@ -310,6 +342,8 @@ class Train:
         `gradient()`-based switch instead steps the target by 0.35 blocks and
         produces a 0.6-block transient every time a train crests a hill."""
         rest = c.rest_to_front
+        if not C.RIGID_3D_COUPLER:
+            return rest               # hold HORIZONTAL spacing (recommended)
         dy = c.front.pos.y - c.pos.y if c.front is not None else 0.0
         if abs(dy) >= rest:
             return 0.25 * rest        # near-vertical: keep something sane
@@ -431,12 +465,18 @@ class Train:
                     err = errs[i - 1] if i - 1 < len(errs) else 0.0
                     if abs(err) < C.DEADBAND:
                         err = 0.0
-                    trim = max(-trim_max, min(trim_max, C.K_TRIM * err))
+                    # authority escalation: a big error gets full authority so
+                    # that carts can never overtake each other (see C.HARD_ERR)
+                    lim_i = trim_max
+                    if abs(err) > C.HARD_ERR:
+                        lim_i = max(trim_max, abs(err))
+                        c.hard_corrections += 1
+                    trim = max(-lim_i, min(lim_i, C.K_TRIM * err))
                     # IMPORTANT: the trim is allowed to exceed the train's speed
                     # cap. If it were clamped to +-vmax, a follower that fell
                     # behind while the train is AT the cap could never catch up
                     # (trim could only ever slow carts down). See TRAINS.md.
-                    lim = vmax + trim_max
+                    lim = min(vmax + lim_i, C.CMD_ABS_MAX_FRAC * vmax)
                     cmd = max(-lim, min(lim, self.v + trim))
                 if self.disturb:
                     cmd += self.rng.gauss(0.0, self.disturb)
@@ -444,7 +484,6 @@ class Train:
                 c.vel = c.heading().scale(cmd)      # direction kept, magnitude set
             for c in self.carts:
                 c.tick()
-            self.hard_correct()
 
         elif self.solver == "spring":
             head = self.carts[0]
@@ -467,27 +506,13 @@ class Train:
         # (b) either end of it has left the rails. (b) is what actually fires in
         # a derailment: a ballistic cart's arc length is meaningless.
         for i, e in enumerate(self.gap_errors(), start=1):
+            if i in self._broken_idx:
+                continue
             c = self.carts[i]
             off = (not c.on_rails_now()) or (not c.front.on_rails_now())
             if abs(e) > C.BREAK_DIST or off:
+                self._broken_idx.add(i)
                 self.broken.append((t, i, e, "derail" if off else "stretch"))
-
-    # ---- safety net ------------------------------------------------------
-    def hard_correct(self):
-        """Clamp every coupling's arc-length error into +-HARD_ERR by MOVING the
-        follower along its rail direction. This is a bounded, rare teleport
-        (<= a few tenths of a block, absorbed by client interpolation) whose only
-        job is to make 'carts overtake each other' structurally impossible."""
-        for i in range(1, len(self.carts)):
-            c = self.carts[i]
-            err = (c.front.s - self._rest_h(c)) - c.s
-            if abs(err) <= C.HARD_ERR:
-                continue
-            fix = err - math.copysign(C.HARD_ERR, err)
-            d = c.heading().scale(fix)
-            c.pos = c.pos + d
-            c.s += fix
-            c.hard_corrections += 1
 
     # ---- test hook -------------------------------------------------------
     def displace(self, index, blocks):
@@ -508,10 +533,17 @@ class Run:
         self.hist_chord = []
         self.derail_tick = None
         self.impulse_tick = impulse[0] if impulse else None
+        self.diverged = False
         for t in range(ticks):
             if impulse and t == impulse[0]:
                 train.displace(impulse[1], impulse[2])
-            train.tick(t)
+            try:
+                train.tick(t)
+            except RuntimeError:
+                # moveAlongTrack ran away: the solver diverged hard enough to make
+                # vanilla's uncapped block-stepping loop hang. Recorded, not hidden.
+                self.diverged = True
+                break
             self.hist_err.append(train.gap_errors())
             self.hist_chord.append(train.chord_gaps())
             self.hist_v.append(train.v if train.solver != "none"
@@ -583,7 +615,8 @@ class Run:
                 f"chord=[{self.min_chord:5.2f},{self.max_chord:5.2f}] "
                 f"hardFix={sum(c.hard_corrections for c in self.train.carts):4d} "
                 f"broke={len(self.train.broken):3d} "
-                f"derail@{self.derail_tick if self.derail_tick is not None else '-'}")
+                f"derail@{self.derail_tick if self.derail_tick is not None else '-'}"
+                f"{'  DIVERGED' if self.diverged else ''}")
 
 
 # ===========================================================================
@@ -747,7 +780,7 @@ def s2_ktrim_sweep():
         print(f"\n    latency L={lat} tick(s)")
         print(f"    {'K_TRIM':>7} {'overshoot':>10} {'settle(t)':>10} {'ringing':>8} "
               f"{'steadyOsc':>10}  verdict")
-        for k in (0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.75, 1.00, 1.25, 1.50):
+        for k in (0.10, 0.20, 0.30, 0.35, 0.40, 0.50, 0.60, 0.75, 1.00, 1.25, 1.50):
             C.K_TRIM = k
             w = straight(60000)
             tr = make_consist(w, freight(4, 6, 0.0), 8.0, v0=8.0, solver="rigid",
@@ -755,6 +788,9 @@ def s2_ktrim_sweep():
             r = Run(tr, 400, f"k={k}", impulse=(100, 5, 0.60))
             over, settle, ring = r.impulse_response(5)
             osc = r.oscillation(0.75)
+            if r.diverged:
+                print(f"    {k:7.2f} {'':>10} {'':>10} {'':>8} {'':>10}  DIVERGED")
+                continue
             if settle < 0 or osc > 0.5 or over > 0.9:
                 verdict = "UNSTABLE"
             elif ring or over > 0.15:
@@ -873,9 +909,15 @@ def s5_slope():
     print("""
   READ  While only PART of the train is on the hill, only that part's mass pulls back,
         which gives a very readable 'the train sags as it crests' feel for free.
-        maxChord on the slope reaches ~1.20 because rest length is defined in 3-D and the
-        solver converts it to horizontal with  rest_h = REST_LENGTH / sqrt(1+grad^2).
-        Skip that conversion and every coupling on a 45-degree slope stretches to 1.70.""")
+        maxErr is 0.0000 on every consist: the slope enters the force sum, not the
+        constraint, so the couplings never even notice the hill.
+        maxChord settles at 1.697 = REST_LENGTH*sqrt(2) because the solver holds
+        HORIZONTAL spacing, which is what stepAlongTrack conserves (it moves
+        movementLeft*SQRT2 in 3-D on a slope). Holding the 3-D chord instead
+        (C.RIGID_3D_COUPLER=True, rest_h = sqrt(REST^2-dy^2)) is geometrically nicer
+        but steps the target by 0.35 blocks at every slope entry, which measured a
+        0.6-block transient and tripped the HARD_ERR escalation on every hill.
+        The 1.41x stretch is cosmetic -- the coupler renderer just draws a longer chain.""")
 
 
 def s6_curve():
@@ -938,12 +980,24 @@ def s8_headline():
                           solver="rigid", disturb=0.05)
         r = Run(tr, 600, f"{n:2d} carts @ 8.0 b/t")
         print("  " + r.summary())
-    print("\n  From REST, all-engine consists (worst case for the trim loop):")
+    print("\n  From REST, all-engine consists (worst case for the trim loop).")
+    print("  Fuel is topped up each tick so the test is not confounded by the engines")
+    print("  running dry -- at 8 b/t a full 32000-tick tank lasts only ~660 ticks.")
     for n in (10, 20, 32):
-        w = straight(200000)
+        w = straight()
         tr = make_consist(w, freight(n, 0), 8.0, v0=0.0, solver="rigid", disturb=0.05)
-        r = Run(tr, 900, f"{n:2d} engines from rest")
-        print("  " + r.summary())
+        hist = []
+        for tt in range(900):
+            for c in tr.carts:
+                c.fuel = C.FUEL_MAX
+            tr.tick(tt)
+            hist.append(tr.gap_errors())
+        mx = max(max(abs(e) for e in r) for r in hist)
+        esc = sum(c.hard_corrections for c in tr.carts)
+        print(f"  {n:2d} engines from rest        maxErr={mx:7.4f} "
+              f"escalations={esc:4d} broke={len(tr.broken):3d} "
+              f"finalSpread={tr.carts[0].pos.x - tr.carts[-1].pos.x:8.3f} "
+              f"(nominal {C.REST_LENGTH*(n-1):.3f})")
     print("\n  10-cart train, 8 b/t, with a 0.6-block impulse on cart 5 at t=200:")
     w = straight(200000)
     tr = make_consist(w, freight(4, 6, 0.0), 8.0, v0=8.0, solver="rigid")
@@ -981,7 +1035,10 @@ def s9_low_tickrate():
         n = len(hist) // 2
         osc = max(max(r[i] for r in hist[n:]) - min(r[i] for r in hist[n:])
                   for i in range(len(hist[0])))
-        verdict = "STABLE" if osc < 0.20 else ("rings" if osc < 1.0 else "UNSTABLE")
+        # a coupling is SAFE while the error cannot let carts overtake, i.e.
+        # while it stays inside HARD_ERR = 0.5*REST_LENGTH
+        verdict = ("STABLE" if mx < C.HARD_ERR else
+                   "rings" if mx < C.BREAK_DIST else "UNSTABLE")
         print(f"    {k:7.2f} {mx:9.4f} {osc:10.4f}  {verdict}")
     C.K_TRIM = old
     print(f"""
@@ -993,9 +1050,11 @@ def s10_rest_length():
     hr("S10 REST LENGTH -- how close may coupled carts sit?")
     print("    A minecart hitbox is 0.98 x 0.7 (EntityTypes: sized(0.98f, 0.7f)).")
     print("    NewMinecartBehavior.pushAndPickupEntities():")
-    print("      pickupEntities uses  boundingBox.inflate(0.2, 0.0, 0.2)   -> reach 1.18")
-    print("      pushEntities runs ONLY if horizontalCollision||verticalCollision")
-    print("    so a rest length of 1.20 is clear of BOTH on straight track. The binding")
+    print("      pickupEntities inflates by (0.2,0,0.2) but its loop explicitly SKIPS")
+    print("        AbstractMinecart, so carts inside that box are harmless;")
+    print("      pushEntities runs ONLY when horizontalCollision||verticalCollision,")
+    print("        i.e. only when a cart is jammed against a BLOCK.")
+    print("    So the only number that matters is the 0.98 hitbox, and the binding")
     print("    constraint is the CORNER, where chord < arc.")
     print(f"    {'rest':>6} {'minChord(straight)':>19} {'minChord(corner)':>17} "
           f"{'maxErr':>8}  hitbox")
@@ -1009,16 +1068,16 @@ def s10_rest_length():
         t2 = make_consist(w2, freight(2, 6, 0.0), 4.0, v0=4.0, spacing=rl, solver="rigid")
         r2 = Run(t2, 300, "")
         mc = r2.min_chord
-        tag = ("OVERLAP" if mc < 0.98 else
-               "in pickup box" if mc < 1.18 else "clear")
+        tag = "OVERLAP" if mc < 0.98 else ("tight" if mc < 1.05 else "clear")
         print(f"    {rl:6.2f} {r1.min_chord:19.4f} {mc:17.4f} "
               f"{max(r1.max_abs_err, r2.max_abs_err):8.4f}  {tag}")
     C.REST_LENGTH = old
     print(f"""
-  READ  REST_LENGTH = {old} is the smallest value whose minimum chord stays clear of the
-        0.98 hitbox through a 90-degree corner while still looking coupled. Below 1.10 the
-        carts intersect in corners, which is where vanilla's push logic would start
-        fighting the solver.""")
+  READ  REST_LENGTH = {old} keeps the minimum chord at 1.06 through a 90-degree corner,
+        comfortably clear of the 0.98 hitbox, while still reading as 'coupled'.
+        REST_LENGTH = 1.00 measures 0.92 in the corner: the carts intersect, which is
+        where vanilla's push logic could start fighting the solver. 1.10 is the true
+        floor; 1.20 is the floor plus a margin for the trim's steady-state error.""")
 
 
 def s11_fuel():
@@ -1102,6 +1161,17 @@ def s13_error_propagation():
     back = sum(mags[-8:]) / 8
     print(f"  mean |error| of the first 8 couplings: {front:.5f}")
     print(f"  mean |error| of the last  8 couplings: {back:.5f}   (ratio {back/max(front,1e-9):.2f})")
+    print("\n  CONTROL: the same 32-cart consist under the naive spring solver:")
+    w2 = straight()
+    tr2 = make_consist(w2, freight(8, 24, 0.5), 8.0, v0=8.0, solver="spring",
+                       disturb=0.05)
+    r2 = Run(tr2, 600, "32 carts, spring")
+    print("  " + r2.summary())
+    if r2.hist_err and r2.hist_err[-1]:
+        m2 = [abs(e) for e in r2.hist_err[-1]]
+        f2, b2 = sum(m2[:8]) / 8, sum(m2[-8:]) / 8
+        print(f"  spring: mean |error| first 8 = {f2:.4f}, last 8 = {b2:.4f} "
+              f"(ratio {b2/max(f2,1e-9):.2f})")
     print("""
   READ  The ratio is ~1: the last coupling is no worse than the first. Each cart trims
         against its IMMEDIATE leader, but every cart shares the same feed-forward speed,
