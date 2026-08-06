@@ -276,3 +276,29 @@ stutter at speed. Fix: hook `NewMinecartBehavior.getMaxSpeed`, which covers both
   and `AbstractMinecartContainer` replaces the slowdown factor with `0.98 + 0.001 * (15 - fill)`.
 - **CPU, not physics, is the real limit**: `moveAlongTrack` iterations ≈ blocks/tick, each with a block lookup and
   an AABB test. A 10-cart train at 8 b/t ≈ 90 step calls/tick; at 50 b/t ≈ 500.
+
+
+### 16. Track bonuses and cart tiers were both invisible in play — **FIXED (measured in sim)**
+Two user-reported symptoms, one root cause each, found only by playtesting:
+- *"double gravel is as fast as the high-speed rail"* — every track bonus clamped to the same per-tier ceiling
+  (golden: plain 2.0, 1× gravel 4.0 capped, 2× gravel 4.0 capped, high-speed 4.0 capped → identical).
+  Fix: per-track **ceiling fraction** — high-speed 100 %, 2 layers 80 %, 1 layer 65 %, plain multiplier-limited.
+- *"upgraded carts perform the same with or without gravel"* — the propulsion ceiling from the physics audit:
+  boost is once-per-tick, so terminal speed is `0.06/(1−drag)` = **2.40 b/t for every tier**, regardless of cap.
+  Raising a ceiling did nothing because no cart could climb to it.
+  Fix: **per-tier rolling drag** (`TierBearingsMixin`, drag = 1 − 0.06/ceiling — "better bearings").
+
+Measured on the audited simulator (blocks/tick), before → after:
+
+| tier | plain | 1× gravel | 2× gravel | high-speed |
+|---|---|---|---|---|
+| wooden | 0.36 | 0.66 | 0.86 | 1.00 |
+| golden | 2.06 | 2.66 | 3.26 | 4.00 |
+| diamond | 2.40 → **3.26** | 2.40 → **3.96** | 2.40 → **4.86** | 6.00 |
+| netherite | 2.40 → **4.86** | 2.40 → **5.26** | 2.40 → **6.46** | 8.00 |
+
+Monotonic in both directions now. Note a ballast-specific boost proved **unnecessary**: once drag scales with the
+tier, terminal speed exceeds every track cap, so the cap alone decides the result — one less mixin.
+
+**Config note:** `ballastOneLayerMultiplier = 2.0` is measurably worthless (the verifier measured 1.44 b/t vs a
+1.50 stone control) because one layer's cap lands right on the drag equilibrium. It needs to exceed ~2.5 to be felt.
