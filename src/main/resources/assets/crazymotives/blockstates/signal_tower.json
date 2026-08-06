@@ -1,6 +1,9 @@
 {
   "variants": {
-    "": {
+    "powered=false": {
+      "model": "crazymotives:block/signal_tower"
+    },
+    "powered=true": {
       "model": "crazymotives:block/signal_tower"
     }
   }

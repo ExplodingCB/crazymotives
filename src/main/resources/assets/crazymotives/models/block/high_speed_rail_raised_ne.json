@@ -1,22 +1,33 @@
 {
   "ambientocclusion": false,
   "textures": {
-    "particle": "crazymotives:block/booster_rail_bed",
-    "bed": "crazymotives:block/booster_rail_bed",
-    "rail": "crazymotives:block/booster_rail_top"
+    "particle": "crazymotives:block/high_speed_rail_bed",
+    "bed": "crazymotives:block/high_speed_rail_bed",
+    "rail": "crazymotives:block/high_speed_rail_top",
+    "strip": "crazymotives:block/high_speed_rail_strip"
   },
   "elements": [
     {
       "from": [
         -16,
-        0,
+        8,
         0
       ],
       "to": [
         0,
-        2,
+        9,
         16
       ],
+      "rotation": {
+        "origin": [
+          8,
+          9,
+          8
+        ],
+        "axis": "x",
+        "angle": 45,
+        "rescale": true
+      },
       "faces": {
         "up": {
           "uv": [
@@ -41,7 +52,7 @@
             0,
             0,
             16,
-            2
+            1
           ],
           "texture": "#bed"
         },
@@ -50,50 +61,33 @@
             0,
             0,
             16,
-            2
-          ],
-          "texture": "#bed"
-        },
-        "east": {
-          "uv": [
-            0,
-            0,
-            16,
-            2
-          ],
-          "texture": "#bed"
-        },
-        "west": {
-          "uv": [
-            0,
-            0,
-            16,
-            2
+            1
           ],
           "texture": "#bed"
         }
-      },
-      "rotation": {
-        "origin": [
-          8,
-          8,
-          8
-        ],
-        "axis": "x",
-        "angle": 45
       }
     },
     {
       "from": [
         0,
-        0,
+        8,
         0
       ],
       "to": [
         16,
-        2,
+        9,
         16
       ],
+      "rotation": {
+        "origin": [
+          8,
+          9,
+          8
+        ],
+        "axis": "x",
+        "angle": 45,
+        "rescale": true
+      },
       "faces": {
         "up": {
           "uv": [
@@ -118,7 +112,7 @@
             0,
             0,
             16,
-            2
+            1
           ],
           "texture": "#bed"
         },
@@ -127,50 +121,33 @@
             0,
             0,
             16,
-            2
-          ],
-          "texture": "#bed"
-        },
-        "east": {
-          "uv": [
-            0,
-            0,
-            16,
-            2
-          ],
-          "texture": "#bed"
-        },
-        "west": {
-          "uv": [
-            0,
-            0,
-            16,
-            2
+            1
           ],
           "texture": "#bed"
         }
-      },
-      "rotation": {
-        "origin": [
-          8,
-          8,
-          8
-        ],
-        "axis": "x",
-        "angle": 45
       }
     },
     {
       "from": [
         16,
-        0,
+        8,
         0
       ],
       "to": [
         32,
-        2,
+        9,
         16
       ],
+      "rotation": {
+        "origin": [
+          8,
+          9,
+          8
+        ],
+        "axis": "x",
+        "angle": 45,
+        "rescale": true
+      },
       "faces": {
         "up": {
           "uv": [
@@ -195,7 +172,7 @@
             0,
             0,
             16,
-            2
+            1
           ],
           "texture": "#bed"
         },
@@ -204,50 +181,33 @@
             0,
             0,
             16,
-            2
-          ],
-          "texture": "#bed"
-        },
-        "east": {
-          "uv": [
-            0,
-            0,
-            16,
-            2
-          ],
-          "texture": "#bed"
-        },
-        "west": {
-          "uv": [
-            0,
-            0,
-            16,
-            2
+            1
           ],
           "texture": "#bed"
         }
-      },
-      "rotation": {
-        "origin": [
-          8,
-          8,
-          8
-        ],
-        "axis": "x",
-        "angle": 45
       }
     },
     {
       "from": [
         3,
-        2,
+        9,
         0
       ],
       "to": [
         5,
-        4,
+        10,
         16
       ],
+      "rotation": {
+        "origin": [
+          8,
+          9,
+          8
+        ],
+        "axis": "x",
+        "angle": 45,
+        "rescale": true
+      },
       "faces": {
         "up": {
           "uv": [
@@ -263,7 +223,7 @@
             0,
             0,
             16,
-            2
+            1
           ],
           "texture": "#rail"
         },
@@ -272,50 +232,33 @@
             0,
             0,
             16,
-            2
-          ],
-          "texture": "#rail"
-        },
-        "north": {
-          "uv": [
-            6,
-            0,
-            10,
-            2
-          ],
-          "texture": "#rail"
-        },
-        "south": {
-          "uv": [
-            6,
-            0,
-            10,
-            2
+            1
           ],
           "texture": "#rail"
         }
-      },
-      "rotation": {
-        "origin": [
-          8,
-          8,
-          8
-        ],
-        "axis": "x",
-        "angle": 45
       }
     },
     {
       "from": [
         11,
-        2,
+        9,
         0
       ],
       "to": [
         13,
-        4,
+        10,
         16
       ],
+      "rotation": {
+        "origin": [
+          8,
+          9,
+          8
+        ],
+        "axis": "x",
+        "angle": 45,
+        "rescale": true
+      },
       "faces": {
         "up": {
           "uv": [
@@ -331,7 +274,7 @@
             0,
             0,
             16,
-            2
+            1
           ],
           "texture": "#rail"
         },
@@ -340,37 +283,43 @@
             0,
             0,
             16,
-            2
-          ],
-          "texture": "#rail"
-        },
-        "north": {
-          "uv": [
-            6,
-            0,
-            10,
-            2
-          ],
-          "texture": "#rail"
-        },
-        "south": {
-          "uv": [
-            6,
-            0,
-            10,
-            2
+            1
           ],
           "texture": "#rail"
         }
-      },
+      }
+    },
+    {
+      "from": [
+        6,
+        9,
+        0
+      ],
+      "to": [
+        10,
+        9.5,
+        16
+      ],
       "rotation": {
         "origin": [
           8,
-          8,
+          9,
           8
         ],
         "axis": "x",
-        "angle": 45
+        "angle": 45,
+        "rescale": true
+      },
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#strip"
+        }
       }
     }
   ]

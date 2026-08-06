@@ -1,7 +1,11 @@
 package com.crazymotives.utility;
 
 import com.crazymotives.CrazymotivesMod;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents;
 import net.minecraft.core.Registry;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -101,7 +105,28 @@ public final class ModUtility {
 	private ModUtility() {
 	}
 
-	/** Forces the static initializer (and thus all registry calls) to run. */
+	/**
+	 * Forces the static initializer (and thus all registry calls) to run, and
+	 * installs the signal tower's chunk-ticket lifecycle hooks.
+	 */
 	public static void register() {
+		// Safety net #1: sweep for tickets whose tower is gone, every 5 seconds.
+		ServerTickEvents.END_LEVEL_TICK.register(level -> {
+			if (level.getGameTime() % SignalTowerTickets.AUDIT_PERIOD_TICKS == 0) {
+				SignalTowerTickets.audit(level);
+			}
+		});
+
+		// Safety net #2: a world going away drops every ticket it handed out.
+		ServerLevelEvents.UNLOAD.register((server, level) -> SignalTowerTickets.releaseAll(level));
+
+		// Safety net #3: server shutdown. (The tickets are non-persistent anyway,
+		// so even a kill -9 cannot leave anything in level.dat.)
+		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+			for (ServerLevel level : server.getAllLevels()) {
+				SignalTowerTickets.releaseAll(level);
+			}
+			SignalTowerTickets.forgetEverything();
+		});
 	}
 }

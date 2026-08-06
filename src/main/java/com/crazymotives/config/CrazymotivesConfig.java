@@ -37,7 +37,7 @@ public final class CrazymotivesConfig {
 	public double ballastTwoLayersMultiplier = 5.0;
 
 	/** Hard clamp on the final speed, in blocks per tick. */
-	public double maxBlocksPerTick = 16.0;
+	public double maxBlocksPerTick = 8.0;
 	/**
 	 * Bumped whenever a default changes in a way that must be pushed to configs
 	 * that already exist on disk. v2: the global ceiling went 8 -> 16 so the
@@ -46,7 +46,7 @@ public final class CrazymotivesConfig {
 	 */
 	public int configVersion = CURRENT_VERSION;
 
-	public static final int CURRENT_VERSION = 2;
+	public static final int CURRENT_VERSION = 3;
 
 	/** Force modded carts onto {@code NewMinecartBehavior} in every world. */
 	public boolean forceNewMovement = true;
@@ -119,6 +119,11 @@ public final class CrazymotivesConfig {
 		if (configVersion < 2 && maxBlocksPerTick <= 8.0) {
 			maxBlocksPerTick = 16.0;
 		}
+		// v3: 16 was above what chunk loading can feed a rider; the tier ceilings
+		// (wooden 1, golden 4, diamond 6, netherite 8) are the real limits now.
+		if (configVersion < 3 && maxBlocksPerTick >= 16.0) {
+			maxBlocksPerTick = 8.0;
+		}
 		configVersion = CURRENT_VERSION;
 	}
 
@@ -156,7 +161,7 @@ public final class CrazymotivesConfig {
 		ballastOneLayerMultiplier = sane(ballastOneLayerMultiplier, 2.0);
 		ballastTwoLayersMultiplier = sane(ballastTwoLayersMultiplier, 5.0);
 		// 50 blocks/tick is the ceiling of the vanilla max_minecart_speed game rule.
-		maxBlocksPerTick = Math.min(50.0, sane(maxBlocksPerTick, 16.0));
+		maxBlocksPerTick = Math.min(50.0, sane(maxBlocksPerTick, 8.0));
 	}
 
 	private static double sane(double value, double fallback) {

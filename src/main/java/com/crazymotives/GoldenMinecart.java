@@ -34,10 +34,10 @@ public class GoldenMinecart extends Minecart implements TieredMinecart {
 		return CrazymotivesConfig.get().goldenMinecartMultiplier;
 	}
 
-	/** The golden cart tops out at 8 blocks/tick - below diamond (11) and netherite (14). */
+	/** The golden cart tops out at 4 blocks/tick - below diamond (6) and netherite (8). */
 	@Override
 	public double maxBlocksPerTick() {
-		return 8.0;
+		return 4.0;
 	}
 
 	@Override

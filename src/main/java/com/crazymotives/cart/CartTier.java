@@ -9,9 +9,9 @@ import net.minecraft.world.item.Item;
  * Defines the available minecart tiers and their properties.
  */
 public enum CartTier {
-	WOODEN("wooden_minecart", 0.75, 1.5),
-	DIAMOND("diamond_minecart", 8.0, 11.0),
-	NETHERITE("netherite_minecart", 12.0, 14.0);
+	WOODEN("wooden_minecart", 0.75, 1.0),
+	DIAMOND("diamond_minecart", 8.0, 6.0),
+	NETHERITE("netherite_minecart", 12.0, 8.0);
 
 	public final String name;
 	public final double speedMultiplier;

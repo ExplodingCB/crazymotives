@@ -78,6 +78,12 @@ class C:
     K_TRIM           = 0.50   # per-tick proportional gain on arc-length error
     V_TRIM_MAX_FRAC  = 0.25   # trim clamped to +-25% of the train's max speed
     DEADBAND         = 0.01   # blocks; below this no trim (kills 1-tick jitter)
+    HARD_ERR         = 0.60   # blocks; beyond this the follower is REPOSITIONED,
+                              # not merely re-velocitied. 0.5 * REST_LENGTH.
+                              # Without this a rare noise burst lets carts overtake
+                              # each other and the train inverts (measured: a 10-cart
+                              # consist exploded to 47 blocks of error after ~870
+                              # ticks of heavy disturbance).
 
     # --- naive spring solver (comparison only) ------------------------- [S1]
     K_SPRING         = 0.50
@@ -125,6 +131,8 @@ class TrainCart(Minecart):
         self.rest_to_front = C.REST_LENGTH
         self.train_max_speed = max_speed
         self.commanded = 0.0      # the speed the solver asked for this tick
+        self._fwd = None          # cached forward direction (hysteresis)
+        self.hard_corrections = 0
 
     # ---- mass ------------------------------------------------------------
     @property
@@ -199,20 +207,45 @@ class TrainCart(Minecart):
         _, st = self.rail_state()
         return st is not None and st[0] is not None
 
-    def heading(self):
-        """Unit horizontal direction of travel; falls back to the leader."""
-        h = self.vel.horizontal()
-        if h.length() > 1e-5:
-            return h.normalize()
+    def forward(self):
+        """Unit horizontal vector pointing towards the FRONT of the train.
+
+        Taken from the coupling geometry, but WITH HYSTERESIS: a cart is never
+        allowed to reverse its notion of 'forward' in one tick. Without that, a
+        single noise burst that lets two carts swap places makes both of them
+        invert, and the inversion cascades down the consist."""
+        cand = None
         if self.front is not None:
             d = (self.front.pos - self.pos).horizontal()
             if d.length() > 1e-5:
-                return d.normalize()
-        if self.back is not None:
+                cand = d.normalize()
+        if cand is None and self.back is not None:
             d = (self.pos - self.back.pos).horizontal()
             if d.length() > 1e-5:
-                return d.normalize()
-        return V3(1, 0, 0)
+                cand = d.normalize()
+        if cand is None:
+            h = self.vel.horizontal()
+            cand = h.normalize() if h.length() > 1e-5 else (self._fwd or V3(1, 0, 0))
+        if self._fwd is not None and cand.dot(self._fwd) < 0.0:
+            return self._fwd          # would invert -> keep the old belief
+        self._fwd = cand
+        return cand
+
+    def heading(self):
+        """Unit horizontal rail direction, SIGN-LOCKED to the train's forward.
+
+        Naively using normalize(deltaMovement) fails: when |v| is near zero any
+        disturbance can flip a single follower's sign and it then drives BACKWARDS
+        inside its own train (measured: 47 blocks of gap error within 100 ticks).
+        The rail direction therefore always comes from the cart's own velocity --
+        which is what makes it follow curves correctly -- but its SIGN is taken
+        from the coupling geometry, which cannot flip."""
+        fwd = self.forward()
+        h = self.vel.horizontal()
+        if h.length() > 1e-5:
+            d = h.normalize()
+            return d if d.dot(fwd) >= 0.0 else d.scale(-1.0)
+        return fwd
 
     def gradient(self):
         """+1 climbing, -1 descending, 0 flat, in the current heading."""
@@ -263,12 +296,24 @@ class Train:
 
     # ---- rest length is defined in 3-D but the solver works horizontally --
     def _rest_h(self, c):
-        """Horizontal rest length. On a 45-degree slope the horizontal spacing
-        that yields REST_LENGTH of 3-D spacing is REST_LENGTH/sqrt(2)."""
-        g = c.gradient()
-        if g == 0.0 and (c.front is None or c.front.gradient() == 0.0):
-            return c.rest_to_front
-        return c.rest_to_front / math.sqrt(1.0 + g * g)
+        """Horizontal rest length for the coupling in front of cart `c`.
+
+        The coupler is rigid in 3-D, but stepAlongTrack conserves HORIZONTAL
+        distance (on a slope it moves movementLeft*SQRT2 in 3-D). Convert with
+        Pythagoras using the pair's actual height difference:
+
+            rest_h = sqrt(REST^2 - dy^2)
+
+        On flat track dy = 0 and rest_h = REST. On a 45-degree slope this has the
+        fixed point rest_h = REST/sqrt(2) = 0.849, and because dy is read from
+        real positions it is CONTINUOUS through the slope entry -- a discrete
+        `gradient()`-based switch instead steps the target by 0.35 blocks and
+        produces a 0.6-block transient every time a train crests a hill."""
+        rest = c.rest_to_front
+        dy = c.front.pos.y - c.pos.y if c.front is not None else 0.0
+        if abs(dy) >= rest:
+            return 0.25 * rest        # near-vertical: keep something sane
+        return math.sqrt(rest * rest - dy * dy)
 
     # ---- aggregate properties --------------------------------------------
     def max_speed(self):
@@ -387,21 +432,28 @@ class Train:
                     if abs(err) < C.DEADBAND:
                         err = 0.0
                     trim = max(-trim_max, min(trim_max, C.K_TRIM * err))
-                    cmd = max(-vmax, min(vmax, self.v + trim))
+                    # IMPORTANT: the trim is allowed to exceed the train's speed
+                    # cap. If it were clamped to +-vmax, a follower that fell
+                    # behind while the train is AT the cap could never catch up
+                    # (trim could only ever slow carts down). See TRAINS.md.
+                    lim = vmax + trim_max
+                    cmd = max(-lim, min(lim, self.v + trim))
                 if self.disturb:
                     cmd += self.rng.gauss(0.0, self.disturb)
                 c.commanded = cmd
                 c.vel = c.heading().scale(cmd)      # direction kept, magnitude set
             for c in self.carts:
                 c.tick()
+            self.hard_correct()
 
         elif self.solver == "spring":
             head = self.carts[0]
             head.coupled = False        # the head runs full vanilla physics
             head.tick()
-            lead_speed = head.vel.horizontal_length()
             for i in range(1, len(self.carts)):
                 c = self.carts[i]
+                # "targetSpeed = leaderSpeed" -- each cart tracks the one in front
+                lead_speed = c.front.vel.horizontal_length()
                 err = errs[i - 1] if i - 1 < len(errs) else 0.0
                 cmd = max(-vmax, min(vmax, lead_speed + C.K_SPRING * err))
                 if self.disturb:
@@ -410,10 +462,32 @@ class Train:
                 c.vel = c.heading().scale(cmd)
                 c.tick()
 
-        # coupling integrity
+        # ---- coupling integrity ------------------------------------------
+        # A coupling breaks if (a) the arc-length error runs past BREAK_DIST, or
+        # (b) either end of it has left the rails. (b) is what actually fires in
+        # a derailment: a ballistic cart's arc length is meaningless.
         for i, e in enumerate(self.gap_errors(), start=1):
-            if abs(e) > C.BREAK_DIST:
-                self.broken.append((t, i, e))
+            c = self.carts[i]
+            off = (not c.on_rails_now()) or (not c.front.on_rails_now())
+            if abs(e) > C.BREAK_DIST or off:
+                self.broken.append((t, i, e, "derail" if off else "stretch"))
+
+    # ---- safety net ------------------------------------------------------
+    def hard_correct(self):
+        """Clamp every coupling's arc-length error into +-HARD_ERR by MOVING the
+        follower along its rail direction. This is a bounded, rare teleport
+        (<= a few tenths of a block, absorbed by client interpolation) whose only
+        job is to make 'carts overtake each other' structurally impossible."""
+        for i in range(1, len(self.carts)):
+            c = self.carts[i]
+            err = (c.front.s - self._rest_h(c)) - c.s
+            if abs(err) <= C.HARD_ERR:
+                continue
+            fix = err - math.copysign(C.HARD_ERR, err)
+            d = c.heading().scale(fix)
+            c.pos = c.pos + d
+            c.s += fix
+            c.hard_corrections += 1
 
     # ---- test hook -------------------------------------------------------
     def displace(self, index, blocks):
@@ -490,8 +564,12 @@ class Run:
         sgn = 1.0 if col[0] > 0 else -1.0
         over = max((-sgn * x for x in col), default=0.0) / e0
         settle = -1
-        for i, x in enumerate(col):
-            if all(abs(y) <= 0.05 * e0 for y in col[i:i + 20]):
+        tol = max(0.05 * e0, 1.5 * C.DEADBAND)
+        for i in range(len(col)):
+            win = col[i:i + 20]
+            if len(win) < 5:
+                break
+            if all(abs(y) <= tol for y in win):
                 settle = i
                 break
         sign_flips = sum(1 for a, b in zip(col, col[1:])
@@ -503,8 +581,33 @@ class Run:
                 f"maxErr={self.max_abs_err:7.4f} settleErr={self.settle_err():7.4f} "
                 f"osc={self.oscillation():7.4f} "
                 f"chord=[{self.min_chord:5.2f},{self.max_chord:5.2f}] "
+                f"hardFix={sum(c.hard_corrections for c in self.train.carts):4d} "
                 f"broke={len(self.train.broken):3d} "
                 f"derail@{self.derail_tick if self.derail_tick is not None else '-'}")
+
+
+# ===========================================================================
+# 4b. ProcWorld -- a lazily generated World, so a 200 000-block test track costs
+#     nothing. minecart_sim.World keeps a dict; we just override the lookup.
+# ===========================================================================
+class ProcWorld(World):
+    def __init__(self, fn):
+        super().__init__()
+        self.fn = fn          # (x,y,z) -> (shape|None, powered|None, cond, solid) | None
+
+    def state(self, pos):
+        k = (ms._floor(pos.x), ms._floor(pos.y), ms._floor(pos.z))
+        v = self.blocks.get(k)
+        if v is not None:
+            return v
+        return self.fn(*k)
+
+    def has_any_solid(self):
+        return False
+
+
+def _rail(shape, powered=None):
+    return (shape, powered, False, False)
 
 
 # ===========================================================================
@@ -512,59 +615,69 @@ class Run:
 #    NOTE minecart_sim distinguishes set_plain_rail (a NORMAL rail, powered=None)
 #    from set_rail(powered=True/False) (a POWERED RAIL that is on / off).
 # ===========================================================================
-def straight(n=4000, y=70, powered=()):
-    w = World()
-    for x in range(-60, n):
-        w.set_plain_rail(x, y, 0, EW)
-    for x in powered:
-        w.set_rail(x, y, 0, EW, powered=True)
-    return w
+def straight(n=None, y=70, powered=()):
+    """Endless flat plain EW rail at height y.
+    NOTE minecart_sim distinguishes set_plain_rail (a NORMAL rail, powered=None)
+    from set_rail(powered=True/False) (a POWERED RAIL that is on / off)."""
+    pw = set(powered)
+
+    def fn(x, yy, z):
+        if yy != y or z != 0:
+            return None
+        return _rail(EW, True) if x in pw else _rail(EW)
+    return ProcWorld(fn)
 
 
-def straight_with_brake(n=3000, brake_from=300, brake_to=360, y=70):
-    w = World()
-    for x in range(-60, n):
-        w.set_plain_rail(x, y, 0, EW)
-    for x in range(brake_from, brake_to):
-        w.set_rail(x, y, 0, EW, powered=False)   # unpowered powered-rail = halt
-    return w
+def straight_with_brake(brake_from=300, brake_to=360, y=70):
+    def fn(x, yy, z):
+        if yy != y or z != 0:
+            return None
+        # an unpowered POWERED RAIL is the brake / halt section
+        return _rail(EW, False) if brake_from <= x < brake_to else _rail(EW)
+    return ProcWorld(fn)
 
 
-def hill(flat=200, rise=40, y=70, tail=800):
-    """flat EW run, then a `rise`-block 45-degree ASCENDING_EAST climb, then flat."""
-    w = World()
-    for x in range(-60, flat):
-        w.set_plain_rail(x, y, 0, EW)
-    yy, x = y, flat
-    for _ in range(rise):
-        w.set_plain_rail(x, yy, 0, AE)
-        yy += 1
-        x += 1
-    for i in range(tail):
-        w.set_plain_rail(x + i, yy, 0, EW)
-    return w
+def hill(flat=200, rise=40, y=70):
+    """Flat EW run to x=flat, a `rise`-block 45-degree ASCENDING_EAST climb, flat after."""
+    top = y + rise
+
+    def fn(x, yy, z):
+        if z != 0:
+            return None
+        if x < flat:
+            return _rail(EW) if yy == y else None
+        if x < flat + rise:
+            return _rail(AE) if yy == y + (x - flat) else None
+        return _rail(EW) if yy == top else None
+    return ProcWorld(fn)
 
 
-def s_curve(run=200, y=70, straight_len=3000):
-    """EW run -> 90-degree corner north -> 8 blocks NS -> 90-degree corner east."""
-    w = World()
-    for x in range(-60, run):
-        w.set_plain_rail(x, y, 0, EW)
-    w.set_plain_rail(run, y, 0, NW)          # exits zNeg,xNeg : turns +x into -z
-    for z in range(-1, -9, -1):
-        w.set_plain_rail(run, y, z, NS)
-    w.set_plain_rail(run, y, -9, SE)         # exits zPos,xPos : turns -z into +x
-    for x in range(run + 1, run + straight_len):
-        w.set_plain_rail(x, y, -9, EW)
-    return w
+def s_curve(run=200, y=70, depth=9):
+    """EW run -> 90-degree corner to the north -> `depth` blocks NS -> corner east."""
+    def fn(x, yy, z):
+        if yy != y:
+            return None
+        if z == 0 and x < run:
+            return _rail(EW)
+        if x == run and z == 0:
+            return _rail(NW)          # exits zNeg,xNeg : turns +x into -z
+        if x == run and -depth < z < 0:
+            return _rail(NS)
+        if x == run and z == -depth:
+            return _rail(SE)          # exits zPos,xPos : turns -z into +x
+        if z == -depth and x > run:
+            return _rail(EW)
+        return None
+    return ProcWorld(fn)
 
 
 def cliff(n=200, y=70):
     """Rail that simply ENDS at x=n -> the head cart flies off."""
-    w = World()
-    for x in range(-60, n):
-        w.set_plain_rail(x, y, 0, EW)
-    return w
+    def fn(x, yy, z):
+        if yy != y or z != 0 or x >= n:
+            return None
+        return _rail(EW)
+    return ProcWorld(fn)
 
 
 # ===========================================================================
@@ -634,7 +747,7 @@ def s2_ktrim_sweep():
         print(f"\n    latency L={lat} tick(s)")
         print(f"    {'K_TRIM':>7} {'overshoot':>10} {'settle(t)':>10} {'ringing':>8} "
               f"{'steadyOsc':>10}  verdict")
-        for k in (0.10, 0.25, 0.50, 0.75, 1.00, 1.25, 1.50, 1.90):
+        for k in (0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.75, 1.00, 1.25, 1.50):
             C.K_TRIM = k
             w = straight(60000)
             tr = make_consist(w, freight(4, 6, 0.0), 8.0, v0=8.0, solver="rigid",
@@ -642,7 +755,7 @@ def s2_ktrim_sweep():
             r = Run(tr, 400, f"k={k}", impulse=(100, 5, 0.60))
             over, settle, ring = r.impulse_response(5)
             osc = r.oscillation(0.75)
-            if settle < 0 or osc > 0.5:
+            if settle < 0 or osc > 0.5 or over > 0.9:
                 verdict = "UNSTABLE"
             elif ring or over > 0.15:
                 verdict = "rings"
@@ -703,7 +816,7 @@ def s4_emergency_stop():
     hr("S4  EMERGENCY STOP -- 8-cart loaded train at 2.0 b/t hits 60 blocks of brake rail")
     print("    (brake rail == an unpowered powered-rail: vanilla halves the speed and")
     print("     zeroes it below 0.03; a braking cart also cuts its own tractive effort)")
-    w = straight_with_brake(4000, brake_from=300, brake_to=360)
+    w = straight_with_brake(brake_from=300, brake_to=360)
     tr = make_consist(w, freight(2, 6, 1.0), 2.0, v0=2.0, solver="rigid")
     r = Run(tr, 600, "emergency stop")
     print("  " + r.summary())
@@ -800,8 +913,9 @@ def s7_derail():
     print("  " + r.summary())
     print(f"  couplings that exceeded BREAK_DIST={C.BREAK_DIST}: {len(tr.broken)}")
     if tr.broken:
-        t0, i0, e0 = tr.broken[0]
-        print(f"  first break: tick {t0}, coupling #{i0}, error {e0:+.3f} blocks")
+        t0, i0, e0, why = tr.broken[0]
+        print(f"  first break: tick {t0}, coupling #{i0}, error {e0:+.3f} blocks "
+              f"({why})")
     for i, c in enumerate(tr.carts):
         print(f"    cart {i} {c.kind:<8} pos=({c.pos.x:8.2f},{c.pos.y:7.2f}) "
               f"onRails={str(c.on_rails_now()):5} derailed={c.derailed}")

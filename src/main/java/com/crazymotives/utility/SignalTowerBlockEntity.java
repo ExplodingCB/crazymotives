@@ -1,93 +1,55 @@
 package com.crazymotives.utility;
 
-import com.crazymotives.CrazymotivesMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
-import java.util.HashSet;
-import java.util.Set;
-
 /**
- * Keeps a corridor of chunks force-loaded so that high-speed minecart
- * routes work reliably in survival. The tower is <em>always active</em>
- * once placed; chunk tickets are released only when the block is broken
- * or its chunk unloads.
+ * The chunk-loading half of a {@link SignalTowerBlock}.
  *
- * <p>Radius is controlled by {@link #RADIUS_CHUNKS}. If
- * {@code CrazymotivesConfig} is available the radius can be made
- * configurable in the future.
+ * <p>Tickets are never taken in {@code setLevel}/{@code clearRemoved}: those run
+ * while the chunk itself is still being loaded, and requesting more chunk loads
+ * from inside a chunk-load callback is a reentrancy hazard. Acquisition happens
+ * in {@link #serverTick}, i.e. during the normal world tick, which is also what
+ * makes "released on power loss" fall out for free.
+ *
+ * <p>Consequence worth knowing: after a server restart a tower stays dormant
+ * until its chunk ticks again (a player comes near, or a neighbouring tower's
+ * ticket covers it). Chunk loaders that resurrect themselves out of an unloaded
+ * chunk cannot be made leak-proof, so this mod does not try.
  */
 public class SignalTowerBlockEntity extends BlockEntity {
 
-	/** Chunks within this Manhattan distance (in chunk coords) are kept loaded. */
+	/** Chunks within this Chebyshev distance (in chunk coords) are kept entity-ticking. */
 	public static final int RADIUS_CHUNKS = 2;
-
-	private final Set<ChunkPos> forcedChunks = new HashSet<>();
 
 	public SignalTowerBlockEntity(BlockPos pos, BlockState state) {
 		super(ModUtility.SIGNAL_TOWER_BLOCK_ENTITY, pos, state);
 	}
 
-	// ---- lifecycle ----
-
-	@Override
-	public void setLevel(Level level) {
-		super.setLevel(level);
-		if (level instanceof ServerLevel) {
-			forceLoad(true);
-		}
-	}
-
-	@Override
-	public void setRemoved() {
-		super.setRemoved();
-		releaseAll();
-	}
-
-	@Override
-	public void clearRemoved() {
-		super.clearRemoved();
-		// Re-acquire tickets if the BE was revived (e.g. chunk reload).
-		if (level instanceof ServerLevel) {
-			forceLoad(true);
-		}
-	}
-
-	// ---- chunk forcing ----
-
-	private void forceLoad(boolean add) {
+	/**
+	 * Runs every tick while the tower's chunk ticks. Cheap: one map lookup when
+	 * nothing changes ({@link SignalTowerTickets#acquire} is idempotent).
+	 */
+	public static void serverTick(Level level, BlockPos pos, BlockState state, SignalTowerBlockEntity tower) {
 		if (!(level instanceof ServerLevel serverLevel)) {
 			return;
 		}
-
-		ChunkPos center = ChunkPos.containing(worldPosition);
-		for (int dx = -RADIUS_CHUNKS; dx <= RADIUS_CHUNKS; dx++) {
-			for (int dz = -RADIUS_CHUNKS; dz <= RADIUS_CHUNKS; dz++) {
-				ChunkPos cp = new ChunkPos(center.x() + dx, center.z() + dz);
-				if (add) {
-					serverLevel.setChunkForced(cp.x(), cp.z(), true);
-					forcedChunks.add(cp);
-				} else {
-					serverLevel.setChunkForced(cp.x(), cp.z(), false);
-				}
-			}
-		}
-
-		if (!add) {
-			forcedChunks.clear();
+		if (SignalTowerBlock.isRunning(state)) {
+			SignalTowerTickets.acquire(serverLevel, pos, RADIUS_CHUNKS);
+		} else {
+			SignalTowerTickets.release(serverLevel, pos);
 		}
 	}
 
-	private void releaseAll() {
-		if (!forcedChunks.isEmpty() && level instanceof ServerLevel serverLevel) {
-			for (ChunkPos cp : forcedChunks) {
-				serverLevel.setChunkForced(cp.x(), cp.z(), false);
-			}
-			forcedChunks.clear();
+	/** Block broken, replaced, or its chunk unloaded - either way, stop paying for chunks. */
+	@Override
+	public void setRemoved() {
+		super.setRemoved();
+		if (this.level instanceof ServerLevel serverLevel) {
+			SignalTowerTickets.release(serverLevel, this.worldPosition);
 		}
 	}
 }
