@@ -24,6 +24,15 @@ public class HighSpeedRailBlock extends PoweredRailBlock {
 	/** Speed multiplier applied to any minecart travelling on this rail. */
 	public static final double SPEED_MULTIPLIER = 20.0;
 
+	/**
+	 * Extra acceleration per tick on top of the +0.06 a vanilla powered rail
+	 * gives. A powered rail alone balances against the cart's rolling drag at
+	 * roughly 2.2 blocks/tick, far below this rail's speed cap, so a cart would
+	 * never actually reach high speed. ~0.3 blocks/tick total puts the balance
+	 * point above the cap, so a cart accelerates up to the cap and stays there.
+	 */
+	public static final double EXTRA_BOOST = 0.24;
+
 	public HighSpeedRailBlock(BlockBehaviour.Properties properties) {
 		super(properties);
 	}

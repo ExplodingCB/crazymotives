@@ -1,13 +1,19 @@
 package com.crazymotives.mixin;
 
 import com.crazymotives.block.HighSpeedRailBlock;
+import com.crazymotives.block.ModBlocks;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.PoweredRailBlock;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.entity.vehicle.minecart.NewMinecartBehavior;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRule;
 import net.minecraft.world.level.gamerules.GameRules;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Two fixes for the new ("minecart improvements") movement system:
@@ -49,5 +55,24 @@ public abstract class NewMinecartBehaviorMixin {
 					target = "Lnet/minecraft/world/level/block/state/BlockState;is(Ljava/lang/Object;)Z"))
 	private static boolean crazymotives$boostOnHighSpeedRail(BlockState state, Object block) {
 		return HighSpeedRailBlock.isPoweredRailLike(state, block);
+	}
+
+	/**
+	 * A powered rail's +0.06 blocks/tick balances against the cart's rolling
+	 * drag at about 2.2 blocks/tick, so the high-speed rail's much higher speed
+	 * cap would never be reached. Accelerate harder on it.
+	 */
+	@Inject(method = "calculateBoostTrackSpeed", at = @At("RETURN"), cancellable = true)
+	private void crazymotives$highSpeedRailBoost(Vec3 deltaMovement, BlockPos pos, BlockState state,
+			CallbackInfoReturnable<Vec3> cir) {
+		if (!state.is(ModBlocks.HIGH_SPEED_RAIL) || !state.getValue(PoweredRailBlock.POWERED)) {
+			return;
+		}
+
+		Vec3 boosted = cir.getReturnValue();
+		double length = boosted.length();
+		if (length > 0.01) {
+			cir.setReturnValue(boosted.normalize().scale(length + HighSpeedRailBlock.EXTRA_BOOST));
+		}
 	}
 }
