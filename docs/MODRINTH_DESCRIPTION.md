@@ -33,24 +33,24 @@ cart is a waste of iron.
 
 ## Carts
 
-| Cart | Recipe | Top speed |
+| Cart | Top speed | Gated behind |
 |---|---|---|
-| **Wooden Minecart** | 5 logs — `L L` / `LLL` | 1.0 b/t |
-| **Golden Minecart** | 6 gold + 1 diamond — `GDG` / `GGG` | 4.0 b/t |
-| **Diamond Minecart** | 4 diamonds + **Heavy Core** — `D D` / `DHD` | 6.0 b/t |
-| **Netherite Minecart** | 4 netherite ingots + **Nether Star** — `N N` / `NSN` | 8.0 b/t |
+| **Wooden Minecart** | 1.0 b/t | your first tree |
+| **Golden Minecart** | 4.0 b/t | gold and a diamond |
+| **Diamond Minecart** | 6.0 b/t | a **Heavy Core** |
+| **Netherite Minecart** | 8.0 b/t | a **Nether Star** |
 
 *(A vanilla minecart does 0.4 b/t. Netherite is 20× that.)*
 
 ## Track
 
-| Track | Recipe | Yield | What it does |
-|---|---|---|---|
-| **Wooden Rail** | 6 planks + stick | 16 | No ore whatsoever. Caps carts at 60%. |
-| **Copper Powered Rail** | 6 copper + stick + redstone | 6 | A real powered rail, 80% cap. Copper is everywhere. |
-| **Gravel ballast** | gravel *under* any rail | — | 1 layer 65%, 2 layers 80%. Free speed from a shovel. |
-| **High-Speed Rail** | 6 iron **blocks** + stick | 64 | The full ceiling, and it glows when powered. |
-| **Junction Rail** | 6 iron + comparator | 6 | Routes carts by destination or redstone. |
+| Track | What it does |
+|---|---|
+| **Wooden Rail** | Costs no ore whatsoever. Caps carts at 60%. |
+| **Copper Powered Rail** | A real powered rail, 80% cap. Copper is everywhere. |
+| **Gravel ballast** | Gravel *under* any rail: 1 layer 65%, 2 layers 80%. Free speed from a shovel. |
+| **High-Speed Rail** | The full ceiling, and it glows when powered. |
+| **Junction Rail** | Routes carts by destination or redstone. |
 
 Measured on a live server, netherite cart, all track powered:
 
