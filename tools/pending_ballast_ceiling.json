@@ -32,17 +32,5 @@
    "\t\tjson.addProperty(\"maxBlocksPerTick\", maxBlocksPerTick);",
    "\t\tjson.addProperty(\"ballastOneLayerCeilingFraction\", ballastOneLayerCeilingFraction);\n\t\tjson.addProperty(\"ballastTwoLayersCeilingFraction\", ballastTwoLayersCeilingFraction);\n\t\tjson.addProperty(\"maxBlocksPerTick\", maxBlocksPerTick);"
   ]
- ],
- "__new_files__": {
-  "mixin/TierBearingsMixin.java": "TierBearingsMixin.java"
- },
- "__mixins_json__": [
-  "TierBearingsMixin"
- ],
- "mixin/NewMinecartBehaviorMixin.java": [
-  [
-   "\t\tVec3 boosted = cir.getReturnValue();",
-   "\t\tVec3 boosted = cir.getReturnValue();\n\t\t// (ballast gets its own, smaller boost below - see crazymotives$ballastBoost)"
-  ]
  ]
 }

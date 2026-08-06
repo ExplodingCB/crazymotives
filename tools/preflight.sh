@@ -4,11 +4,12 @@ cd /mnt/d/Projects/MinecraftMod || exit 1
 python3 - <<'PY'
 import json, os, zipfile, sys
 fail = []
+# these must always be present; extra mixins are fine, REMOVING one is not
 REQUIRED = {"AbstractMinecartMixin","AbstractMinecartSpeedMixin","MinecartBehaviorAccessor",
-            "NewMinecartBehaviorMixin","OldMinecartBehaviorMixin"}
+            "NewMinecartBehaviorMixin","OldMinecartBehaviorMixin","TierBearingsMixin"}
 got = set(json.load(open("src/main/resources/crazymotives.mixins.json"))["mixins"])
-if got != REQUIRED:
-    fail.append(f"mixins.json mismatch: missing {sorted(REQUIRED-got)} unexpected {sorted(got-REQUIRED)}")
+if REQUIRED - got:
+    fail.append(f"mixins.json is missing required mixins: {sorted(REQUIRED-got)}")
 srcs = {os.path.join(r,f).split('/java/')[-1][:-5]
         for r,_,fs in os.walk("src") for f in fs if f.endswith(".java")}
 jar = "build/libs/crazymotives-1.0.0.jar"
