@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/rail_curved",
+  "textures": {
+    "rail": "crazymotives:block/junction_rail_corner"
+  }
+}

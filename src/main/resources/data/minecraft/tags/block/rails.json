@@ -1,6 +1,9 @@
 {
   "replace": false,
   "values": [
-    "crazymotives:high_speed_rail"
+    "crazymotives:high_speed_rail",
+    "crazymotives:brake_rail",
+    "crazymotives:booster_rail",
+    "crazymotives:junction_rail"
   ]
 }

@@ -20,6 +20,48 @@ Why `max(...)` and not a product: gold (5x) on high-speed rail (20x) on 2-layer 
 Track bonuses therefore compete (best one wins), cart tier multiplies on top, and a global clamp keeps
 it sane.
 
+**This is implemented, in `com.crazymotives.speed`.** The formula lives in exactly one method:
+
+```java
+SpeedPipeline.maxSpeedFor(AbstractMinecart cart, ServerLevel level, double vanillaBase)
+    = min( vanillaBase * cartTierMultiplier(cart) * TrackScanner.trackMultiplier(cart, level),
+           max(CONFIG.maxBlocksPerTick, vanillaBase) )
+```
+
+Nothing else in the mod is allowed to multiply a speed. Two callers reach it:
+
+| Caller | Applies to |
+|---|---|
+| `mixin/AbstractMinecartSpeedMixin` (`@Inject` at `getMaxSpeed` RETURN) | every **vanilla** cart — so track bonuses work for plain minecarts too |
+| each cart's own `getMaxSpeed` override (`GoldenMinecart`, `cart/TieredMinecartEntity`) | **tiered** carts |
+
+The mixin **skips any cart implementing `speed.TieredMinecart`**, because those already ran the
+pipeline themselves; otherwise the track bonus would be applied twice.
+
+### Extension points (add a tier / a rail without touching the pipeline)
+- **New cart tier** — implement `speed.TieredMinecart { double speedMultiplier(); }` and delegate
+  `getMaxSpeed(ServerLevel)` to `SpeedPipeline.maxSpeedFor(this, level, super.getMaxSpeed(level))`.
+- **New fast rail** — implement `speed.SpeedRail { double railSpeedMultiplier(level, pos, state); }`
+  on the block; `TrackScanner.railTypeMultiplier` picks it up automatically. The bonus may depend on
+  the block state (e.g. only while powered).
+- **New ballast material** — add the block to the `#crazymotives:ballast` block tag. No code.
+
+### Config — `config/crazymotives.json`
+Read once in `CrazymotivesMod.onInitialize` by `config.CrazymotivesConfig.load()`, then available
+everywhere as `CrazymotivesConfig.get()`. A missing file, a missing key, a wrong type or a corrupt
+file all fall back to the defaults (and never crash); values are sanity-clamped (finite, `>= 1.0`,
+`maxBlocksPerTick <= 50` = the vanilla game-rule ceiling). The complete file is written back after
+loading, so users always get a full template.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `goldenMinecartMultiplier` | 5.0 | golden cart tier |
+| `highSpeedRailMultiplier` | 20.0 | high-speed rail track bonus |
+| `ballastOneLayerMultiplier` | 2.0 | 1 layer of ballast under the rail |
+| `ballastTwoLayersMultiplier` | 5.0 | 2 layers of ballast |
+| `maxBlocksPerTick` | 8.0 | global clamp on the final speed |
+| `forceNewMovement` | true | force `NewMinecartBehavior` (see below) |
+
 ### Hard engineering limits (measured / derived from 26.2 source)
 | Limit | Value | Consequence |
 |---|---|---|
@@ -34,19 +76,43 @@ it sane.
 
 ## 1. Track systems
 
-### Ballast (user idea)
-Blocks under the rail grant speed. Checked at most 2 blocks deep, cached per rail position.
-| Under rail | Multiplier |
-|---|---|
-| 1 layer gravel | 2x |
-| 2 layers gravel | 5x |
-| (extensible: deepslate/blackstone tiers, "concrete bed") | tbd |
+### Ballast (user idea) — **implemented**
+Blocks under the rail grant speed. Checked at most 2 blocks deep, cached per cart.
+| Under rail | Multiplier | Config key |
+|---|---|---|
+| 1 layer of `#crazymotives:ballast` | 2x | `ballastOneLayerMultiplier` |
+| 2 layers of `#crazymotives:ballast` | 5x | `ballastTwoLayersMultiplier` |
 
-Implementation: `TrackScanner.ballastMultiplier(level, railPos)` — reads `railPos.below()` and
-`railPos.below(2)`; result cached in a small per-chunk map invalidated on block update.
+Which blocks count is a **block tag**, `#crazymotives:ballast`
+(`data/crazymotives/tags/block/ballast.json`, gravel by default) — so deepslate/blackstone/"concrete
+bed" tiers are a datapack edit, not a code change.
+
+Implementation: `speed/TrackScanner.ballastMultiplier(level, railPos)` reads exactly two blocks,
+`railPos.below()` and `railPos.below(2)`, and short-circuits after the first if it is not ballast.
+Because this runs every tick for every moving cart, the overload
+`ballastMultiplier(cart, level, railPos)` memoises the result in a one-entry `speed/Ballast.Cache`
+keyed by the rail `BlockPos` (weak-keyed per cart, so a removed cart is collected normally): while a
+cart stays on the same rail block the lookup costs **zero** block reads, and it self-invalidates the
+moment the cart moves to a different position.
 
 ### High-Speed Rail (in progress)
-3-wide train-track look, `PoweredRailBlock` semantics, 6 iron blocks + stick -> 64, **20x**.
+3-wide train-track look, `PoweredRailBlock` semantics, 6 iron blocks + stick -> 64, **20x**
+(`highSpeedRailMultiplier`). At the default clamp the 20x is never fully realised: 0.4 * 20 = 8.0 b/t
+is exactly `maxBlocksPerTick`, so a *vanilla* cart on a high-speed rail already tops the mod out.
+
+### Verified speed envelope (tools/minecart_sim.py, EW -> ASCENDING_EAST -> EW track)
+| Speed | b/t | Slope result |
+|---|---|---|
+| vanilla 1x | 0.4 | clean |
+| ballast 1 layer 2x | 0.8 | clean |
+| golden 5x / ballast 2 layers 5x | 2.0 | clean |
+| golden + ballast 10x (clamped) | 4.0 | clean |
+| high-speed rail 20x (clamped) | 8.0 | clean, 9 track iterations/tick |
+| (uncapped) | 20.0 | still clean, 20 iterations/tick |
+| (uncapped) | 40.0 | **derails** |
+
+No NaN/Infinity path was ever hit. The 8.0 b/t clamp therefore sits a factor of 5 inside the point
+where `NewMinecartBehavior` itself breaks down; the real constraint is chunk loading, not physics.
 
 ### Later infrastructure
 - **Station block** — stops/holds a train, redstone I/O, auto-dispatch.

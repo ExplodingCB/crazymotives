@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "D": "minecraft:diamond"
+  },
+  "pattern": [
+    "D D",
+    "DDD",
+    "   "
+  ],
+  "result": {
+    "id": "crazymotives:diamond_minecart"
+  }
+}

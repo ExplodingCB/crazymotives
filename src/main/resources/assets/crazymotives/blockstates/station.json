@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "crazymotives:block/station"
+    },
+    "facing=east": {
+      "model": "crazymotives:block/station",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "crazymotives:block/station",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "crazymotives:block/station",
+      "y": 270
+    }
+  }
+}

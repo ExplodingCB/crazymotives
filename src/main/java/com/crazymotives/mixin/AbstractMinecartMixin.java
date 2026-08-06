@@ -1,17 +1,20 @@
 package com.crazymotives.mixin;
 
 import com.crazymotives.GoldenMinecart;
+import com.crazymotives.block.HighSpeedRailBlock;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.entity.vehicle.minecart.MinecartBehavior;
 import net.minecraft.world.entity.vehicle.minecart.NewMinecartBehavior;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
@@ -41,5 +44,18 @@ public abstract class AbstractMinecartMixin {
 		if ((Object) this instanceof GoldenMinecart && !(this.behavior instanceof NewMinecartBehavior)) {
 			this.behavior = new NewMinecartBehavior((AbstractMinecart) (Object) this);
 		}
+	}
+
+	/**
+	 * A powered rail pushes a resting cart in the direction of the redstone
+	 * signal; the high-speed rail has to be recognised there as well.
+	 */
+	@Redirect(
+			method = "getRedstoneDirection",
+			at = @At(
+					value = "INVOKE",
+					target = "Lnet/minecraft/world/level/block/state/BlockState;is(Ljava/lang/Object;)Z"))
+	private boolean crazymotives$pushOffHighSpeedRail(BlockState state, Object block) {
+		return HighSpeedRailBlock.isPoweredRailLike(state, block);
 	}
 }

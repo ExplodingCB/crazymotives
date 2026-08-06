@@ -1,6 +1,8 @@
 package com.crazymotives;
 
-import com.crazymotives.block.HighSpeedRailBlock;
+import com.crazymotives.config.CrazymotivesConfig;
+import com.crazymotives.speed.SpeedPipeline;
+import com.crazymotives.speed.TieredMinecart;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.vehicle.minecart.Minecart;
@@ -9,35 +11,32 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 /**
- * A golden minecart that moves 5x faster than a regular minecart - and 20x
- * faster while it runs on a high-speed rail.
+ * A golden minecart: a tier-2 cart that moves 5x faster than a regular
+ * minecart, and faster still on a boosted track (high-speed rail, ballast).
  *
- * <p>Minecraft 26.2 delegates minecart speed to a {@code MinecartBehavior},
- * and the entity's {@link #getMaxSpeed(ServerLevel)} method is the single
- * place where both the classic and the new "minecart improvements" behaviors
- * read the maximum speed from.
+ * <p>The speed itself is <em>not</em> computed here - every modifier in the mod
+ * goes through {@link SpeedPipeline#maxSpeedFor}. This class only declares its
+ * tier via {@link TieredMinecart}.
  *
  * <p>The golden minecart is always put on the new movement system (see
  * {@code AbstractMinecartMixin}); the classic one cannot handle more than one
  * block of movement per tick and derails on slopes.
  */
-public class GoldenMinecart extends Minecart {
-
-	/** 5x the speed of a normal minecart. */
-	public static final double SPEED_MULTIPLIER = 5.0;
+public class GoldenMinecart extends Minecart implements TieredMinecart {
 
 	public GoldenMinecart(EntityType<?> type, Level level) {
 		super(type, level);
 	}
 
+	/** 5x the speed of a normal minecart (configurable). */
+	@Override
+	public double speedMultiplier() {
+		return CrazymotivesConfig.get().goldenMinecartMultiplier;
+	}
+
 	@Override
 	protected double getMaxSpeed(ServerLevel level) {
-		double base = super.getMaxSpeed(level);
-		// On a high-speed rail the rail wins: 20x the *normal* base speed
-		// (the two multipliers do not stack).
-		return HighSpeedRailBlock.isOnHighSpeedRail(this, this.level())
-				? base * HighSpeedRailBlock.SPEED_MULTIPLIER
-				: base * SPEED_MULTIPLIER;
+		return SpeedPipeline.maxSpeedFor(this, level, super.getMaxSpeed(level));
 	}
 
 	@Override

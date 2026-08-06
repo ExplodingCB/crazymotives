@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "top": "crazymotives:block/station_top",
+    "front": "crazymotives:block/station_front",
+    "side": "crazymotives:block/station_side"
+  }
+}

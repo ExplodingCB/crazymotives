@@ -1,7 +1,7 @@
 package com.crazymotives.mixin;
 
-import com.crazymotives.GoldenMinecart;
-import com.crazymotives.block.HighSpeedRailBlock;
+import com.crazymotives.speed.SpeedPipeline;
+import com.crazymotives.speed.TieredMinecart;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import org.spongepowered.asm.mixin.Mixin;
@@ -10,25 +10,27 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Lets <em>every</em> minecart - not just the golden one - run at 20x the
- * normal top speed while it is on a high-speed rail.
+ * Applies the mod's {@link SpeedPipeline} to <em>every</em> vanilla minecart, so
+ * track bonuses (high-speed rail, ballast) work for plain carts too.
  *
- * <p>{@link GoldenMinecart} overrides {@code getMaxSpeed} itself (it applies
- * either its own 5x or the rail's 20x), so it is skipped here to avoid
- * multiplying twice.
+ * <p>Carts implementing {@link TieredMinecart} run the pipeline themselves in
+ * their own {@code getMaxSpeed} override and are skipped here - otherwise the
+ * track bonus would be applied twice.
  */
 @Mixin(AbstractMinecart.class)
 public abstract class AbstractMinecartSpeedMixin {
 
 	@Inject(method = "getMaxSpeed", at = @At("RETURN"), cancellable = true)
-	private void crazymotives$highSpeedRail(ServerLevel level, CallbackInfoReturnable<Double> cir) {
+	private void crazymotives$speedPipeline(ServerLevel level, CallbackInfoReturnable<Double> cir) {
 		AbstractMinecart cart = (AbstractMinecart) (Object) this;
-		if (cart instanceof GoldenMinecart) {
+		if (cart instanceof TieredMinecart) {
 			return;
 		}
 
-		if (HighSpeedRailBlock.isOnHighSpeedRail(cart, cart.level())) {
-			cir.setReturnValue(cir.getReturnValue() * HighSpeedRailBlock.SPEED_MULTIPLIER);
+		double vanillaBase = cir.getReturnValue();
+		double modified = SpeedPipeline.maxSpeedFor(cart, level, vanillaBase);
+		if (modified != vanillaBase) {
+			cir.setReturnValue(modified);
 		}
 	}
 }

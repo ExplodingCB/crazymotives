@@ -3,6 +3,8 @@ package com.crazymotives.block;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.PoweredRailBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
@@ -24,6 +26,21 @@ public class HighSpeedRailBlock extends PoweredRailBlock {
 
 	public HighSpeedRailBlock(BlockBehaviour.Properties properties) {
 		super(properties);
+	}
+
+	/**
+	 * Vanilla decides "is this a powered rail?" with a hard {@code state.is(Blocks.POWERED_RAIL)}
+	 * identity check, so a custom rail class would neither boost nor brake carts.
+	 * The minecart mixins route those checks through here.
+	 *
+	 * @return {@code true} if the state is the queried block, or if the code asked
+	 *         for a powered rail and this is a high-speed rail.
+	 */
+	public static boolean isPoweredRailLike(BlockState state, Object block) {
+		// The parameter is Object because the mixins redirect the erased
+		// TypedInstance#is(T) call, whose descriptor takes Object.
+		return state.is((Block) block)
+				|| (block == Blocks.POWERED_RAIL && state.is(ModBlocks.HIGH_SPEED_RAIL));
 	}
 
 	/**
